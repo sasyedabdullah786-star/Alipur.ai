@@ -1,0 +1,13 @@
+{
+  "name": "Alipur AI",
+  "short_name": "Alipur AI",
+  "description": "A community-focused AI assistant for Alipur, Karnataka.",
+  "start_url": "/chat",
+  "display": "standalone",
+  "background_color": "#101B35",
+  "theme_color": "#101B35",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

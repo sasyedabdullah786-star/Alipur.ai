@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#FBFBFD" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0A1226" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Alipur AI is a community assistant for Alipur, Karnataka: local knowledge, Shia Islamic learning and general answers, with the sources shown." />
+    <meta property="og:title" content="Alipur AI" />
+    <meta property="og:description" content="Knowledge, closer to home. A community assistant for Alipur — answers show their sources." />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content="/og-image.png" />
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&family=Manrope:wght@500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;600&family=Noto+Sans+Kannada:wght@400;600&display=swap" />
+    <title>Alipur AI — Knowledge, closer to home</title>
+    <script>
+      // Apply the saved theme before first paint so there is no light/dark flash.
+      try {
+        var t = localStorage.getItem('alipur-theme') || 'system';
+        var dark = t === 'dark' || (t === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      } catch (e) { document.documentElement.dataset.theme = 'light'; }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <noscript><p style="font:16px/1.6 system-ui;padding:24px;max-width:36rem">Alipur AI needs JavaScript. Please enable it in your browser, or open this page in Chrome or Safari.</p></noscript>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

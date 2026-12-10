@@ -1,0 +1,14 @@
+.auth-page { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; background: var(--bg); }
+.auth-top { padding: 14px var(--page-pad); display: flex; align-items: center; justify-content: space-between; }
+.auth-wrap { display: grid; place-items: center; padding: 16px var(--page-pad) 48px; }
+.auth-card { width: 100%; max-width: 420px; display: grid; gap: 16px; }
+.auth-card h1 { font-size: clamp(1.75rem, 6vw, 2.25rem); letter-spacing: -0.035em; }
+.auth-card form { display: grid; gap: 14px; }
+.pw { position: relative; }
+.pw .input { padding-inline-end: 52px; }
+.pw .icon-btn { position: absolute; inset-inline-end: 2px; top: 50%; transform: translateY(-50%); }
+.auth-divider { display: flex; align-items: center; gap: 12px; color: var(--faint); font-size: 0.8125rem; }
+.auth-divider::before, .auth-divider::after { content: ''; flex: 1; height: 1px; background: var(--line); }
+.auth-switch { text-align: center; color: var(--muted); }
+.auth-switch button { color: var(--accent); font-weight: 600; min-height: 44px; padding: 0 6px; }
+.linklike { color: var(--accent); font-weight: 600; justify-self: start; min-height: 40px; }

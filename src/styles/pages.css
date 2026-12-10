@@ -1,0 +1,11 @@
+.settings { display: grid; gap: 28px; }
+.source-group { margin-top: 32px; }
+.source-group h2 { font-size: 1.25rem; display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.source-list { list-style: none; margin: 0; padding: 0; display: grid; border-radius: var(--r-lg); background: var(--surface); box-shadow: var(--shadow-1); overflow: hidden; }
+.source-list li { display: flex; justify-content: space-between; gap: 16px; align-items: center; padding: 14px 20px; }
+.source-list li + li { box-shadow: 0 -1px 0 var(--line); }
+.source-list small { display: block; color: var(--muted); }
+.faq { display: grid; gap: 8px; }
+.faq details { background: var(--surface); border-radius: var(--r-md); box-shadow: var(--shadow-1); }
+.faq summary { cursor: pointer; padding: 16px 20px; font-weight: 600; min-height: 48px; list-style-position: outside; }
+.faq details p { padding: 0 20px 18px; color: var(--text-2); line-height: 1.65; }

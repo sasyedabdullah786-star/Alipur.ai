@@ -1,0 +1,41 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { createChatHandler } from '../services/chatHandler.js'
+import { buildRetrievalQuery, detectAuthorities, sanitizeHistory } from '../services/chatLogic.js'
+
+const run = async (body, deps) => {
+  let out
+  await createChatHandler(deps)({ body }, { json: (v) => { out = v } })
+  return out
+}
+const deps = (sources = []) => ({ retrieve: async () => Object.assign(sources, { method: 'lexical_v1' }), generate: async ({ question }) => ({ answer: `A: ${question}`, model: 'm' }) })
+
+test('detectAuthorities treats Makarem Shirazi as Makarem only', () => {
+  assert.deepEqual(detectAuthorities('What does Makarem Shirazi say'), ['makarem'])
+  assert.deepEqual(detectAuthorities('Sistani and Khamenei differ'), ['sistani', 'khamenei'])
+})
+test('ruling without a Marja asks which one, without retrieving', async () => {
+  let called = false
+  const out = await run({ message: 'Is this halal?' }, { retrieve: async () => { called = true; return [] }, generate: async () => ({}) })
+  assert.equal(out.kind, 'clarification'); assert.equal(called, false)
+})
+test('two Marjas in one question get a clarification', async () => {
+  assert.equal((await run({ message: 'Sistani vs Khamenei on prayer' }, deps())).kind, 'clarification')
+})
+test('follow-up inherits the Marja named earlier', async () => {
+  let seen
+  await run({ message: 'and for women?', history: [{ role: 'user', text: 'Sistani ruling on prayer' }] }, { retrieve: async (q, o) => { seen = o; return Object.assign([], { method: 'x' }) }, generate: async () => ({ answer: 'ok' }) })
+  assert.equal(seen.authority, 'sistani')
+})
+test('religious answers carry the not_a_fatwa notice; general ones do not', async () => {
+  assert.equal((await run({ message: 'Sistani ruling on prayer' }, deps())).notice, 'not_a_fatwa')
+  assert.equal((await run({ message: 'What is photosynthesis?' }, deps())).notice, null)
+})
+test('empty and over-long messages are rejected', async () => {
+  await assert.rejects(() => run({ message: '   ' }, deps()), { code: 'EMPTY_MESSAGE' })
+  await assert.rejects(() => run({ message: 'x'.repeat(2600) }, deps()), { code: 'MESSAGE_TOO_LONG' })
+})
+test('history sanitising and short follow-up query', () => {
+  assert.deepEqual(sanitizeHistory([{ role: 'system', text: 'x' }, { role: 'user', text: ' hi ' }, null, { role: 'user', text: 5 }]), [{ role: 'user', text: 'hi' }])
+  assert.match(buildRetrievalQuery('and why?', [{ role: 'user', text: 'Alipur history' }]), /Alipur history/)
+})

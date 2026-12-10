@@ -1,0 +1,74 @@
+/* Base: reset, typography, focus, mobile-native baseline (see DESIGN.md) */
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+  scroll-behavior: smooth;
+  scroll-padding-top: calc(var(--header-h) + 16px);
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.6;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip; /* never allow horizontal page scroll */
+}
+
+h1, h2, h3, h4 { font-family: var(--font-display); color: var(--text); margin: 0; text-wrap: balance; }
+p { margin: 0; text-wrap: pretty; }
+img, svg, canvas { display: block; max-width: 100%; }
+a { color: inherit; text-decoration: none; touch-action: manipulation; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+input, textarea, select { font-size: 16px; } /* 16px minimum: prevents iOS zoom-on-focus */
+ul, ol { margin: 0; padding: 0; list-style: none; }
+
+[hidden] { display: none !important; }
+
+:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; border-radius: 4px; }
+:focus:not(:focus-visible) { outline: none; }
+main:focus { outline: none; }
+
+::selection { background: rgba(8, 126, 255, 0.25); }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+
+.skip-link {
+  position: fixed; top: 8px; left: 8px; z-index: 1000;
+  padding: 10px 16px; border-radius: var(--r-md);
+  background: var(--navy-900); color: #fff; font-weight: 600; font-size: 0.9375rem;
+  transform: translateY(-160%);
+  transition: transform var(--t-ui) var(--ease-out);
+}
+.skip-link:focus { transform: translateY(0); }
+
+/* Urdu / Arabic script needs more leading and its own face */
+[lang='ur'], [dir='rtl'] { font-family: var(--font-urdu); line-height: 2; }
+
+.num { font-variant-numeric: tabular-nums; }
+
+/* Reduced motion: remove movement, keep state changes */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+:root[data-motion='reduced'] *, :root[data-motion='reduced'] *::before, :root[data-motion='reduced'] *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+}

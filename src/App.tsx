@@ -1,0 +1,56 @@
+import { Suspense, lazy, useEffect, type ComponentType, type LazyExoticComponent } from 'react'
+import { AuthProvider } from './lib/AuthContext'
+import { ErrorBoundary } from './components/ErrorBoundary'
+import { useLocation, restoreScroll } from './lib/router'
+import { useMotionPref, useTheme } from './lib/prefs'
+
+type Page = LazyExoticComponent<ComponentType>
+const page = (load: () => Promise<{ default: ComponentType }>): Page => lazy(load)
+
+const Home = page(() => import('./pages/HomePage'))
+const Chat = page(() => import('./pages/ChatPage'))
+const Auth = page(() => import('./pages/AuthPage'))
+const Admin = page(() => import('./pages/admin/AdminApp'))
+const AboutAlipur = page(() => import('./pages/AboutAlipurPage'))
+const Project = page(() => import('./pages/ProjectPage'))
+const Features = page(() => import('./pages/FeaturesPage'))
+const Sources = page(() => import('./pages/SourcesPage'))
+const Faq = page(() => import('./pages/FaqPage'))
+const Contact = page(() => import('./pages/ContactPage'))
+const Privacy = page(() => import('./pages/PrivacyPage'))
+const Settings = page(() => import('./pages/SettingsPage'))
+const NotFound = page(() => import('./pages/NotFoundPage'))
+
+const exact: Record<string, Page> = {
+  '/': Home, '/auth': Auth, '/login': Auth, '/about': AboutAlipur, '/project': Project, '/features': Features,
+  '/sources': Sources, '/faq': Faq, '/contact': Contact, '/privacy': Privacy, '/settings': Settings,
+}
+
+function resolve(path: string): Page {
+  if (exact[path]) return exact[path]
+  if (path === '/chat' || path.startsWith('/chat/')) return Chat
+  if (path === '/admin' || path.startsWith('/admin/')) return Admin
+  return NotFound
+}
+
+function Loading() {
+  return <div className="route-loading" role="status" aria-live="polite"><div className="loader" /><span className="sr-only">Loading…</span></div>
+}
+
+function Router() {
+  const { path, hash } = useLocation()
+  useTheme(); useMotionPref() // apply saved preferences on every route
+  useEffect(() => { restoreScroll(hash) }, [path]) // eslint-disable-line react-hooks/exhaustive-deps
+  const Page = resolve(path)
+  return <Suspense fallback={<Loading />}><Page /></Suspense>
+}
+
+export default function App() {
+  return (
+    <ErrorBoundary>
+      <AuthProvider>
+        <Router />
+      </AuthProvider>
+    </ErrorBoundary>
+  )
+}

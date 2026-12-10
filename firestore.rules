@@ -1,0 +1,9 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // All knowledge data and the admin audit log are accessed only through the trusted
+    // server using the Firebase Admin SDK. Browser clients must not read or mutate them.
+    match /alipur_knowledge_chunks/{document=**} { allow read, write: if false; }
+    match /alipur_audit_log/{document=**} { allow read, write: if false; }
+  }
+}
