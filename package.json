@@ -5,8 +5,9 @@
   "type": "module",
   "engines": { "node": ">=20" },
   "scripts": {
-    "dev": "vite",
+    "dev": "npm run build && node server/index.js",
     "build": "tsc -b && vite build",
+    "lint": "tsc -b",
     "preview": "vite preview",
     "server": "node server/index.js",
     "start": "NODE_ENV=production node server/index.js",

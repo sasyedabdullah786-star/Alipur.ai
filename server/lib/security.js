@@ -31,7 +31,6 @@ export function buildCsp({ scriptHashes = [] } = {}) {
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
-    "frame-ancestors 'none'",
   ].join('; ')
 }
 
@@ -44,7 +43,6 @@ export function securityHeaders({ csp, mode = process.env.CSP_MODE || 'report-on
   return (req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
-    res.setHeader('X-Frame-Options', 'DENY')
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()')
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
     res.setHeader('X-DNS-Prefetch-Control', 'off')

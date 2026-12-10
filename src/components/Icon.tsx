@@ -68,7 +68,7 @@ const paths = {
 
 export type IconName = keyof typeof paths
 
-type Props = { name: IconName; size?: number; stroke?: number } & Omit<SVGProps<SVGSVGElement>, 'name'>
+type Props = { name: IconName; size?: number; stroke?: number } & Omit<SVGProps<SVGSVGElement>, 'name' | 'stroke'>
 
 export function Icon({ name, size = 20, stroke = 1.75, ...rest }: Props) {
   return (

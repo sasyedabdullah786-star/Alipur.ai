@@ -1,8 +1,8 @@
 import { createApp } from './app.js'
 import { logger } from './lib/logger.js'
 
-const port = Number(process.env.PORT || 8787)
-const server = createApp().listen(port, () => logger.info('server_listening', { port, env: process.env.NODE_ENV || 'development' }))
+const port = Number(process.env.PORT || 3000)
+const server = createApp().listen(port, '0.0.0.0', () => logger.info('server_listening', { port, env: process.env.NODE_ENV || 'development' }))
 
 function shutdown(signal) {
   logger.info('server_shutdown', { signal })
