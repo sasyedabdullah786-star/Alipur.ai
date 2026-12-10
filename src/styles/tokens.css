@@ -38,17 +38,17 @@
 
   --page-pad: clamp(20px, 5vw, 56px);
   --page-max: 1120px;
-  --header-h: 64px;
+  --header-h: 58px;
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 
   /* Light theme */
   color-scheme: light;
-  --bg: #fbfbfd;
-  --surface: #ffffff;
-  --surface-2: #f2f4f8;
-  --surface-3: #e8ecf3;
+  --bg: #f3f6fc;
+  --surface: rgba(255, 255, 255, 0.78);
+  --surface-2: rgba(232, 238, 248, 0.7);
+  --surface-3: rgba(214, 224, 240, 0.8);
   --text: #101b35;
   --text-2: #3a465d;
   --muted: #5b667a;
@@ -70,14 +70,26 @@
   --shadow-2: 0 0 0 1px var(--line), 0 1px 2px rgba(16, 27, 53, 0.04), 0 8px 24px -8px rgba(16, 27, 53, 0.12);
   --shadow-3: 0 0 0 1px var(--line), 0 2px 4px rgba(16, 27, 53, 0.04), 0 24px 56px -16px rgba(16, 27, 53, 0.22);
   --scrim: rgba(10, 18, 38, 0.5);
+
+  /* Glass system (light = frosted white) */
+  --glass-bg: rgba(255, 255, 255, 0.62);
+  --glass-bg-strong: rgba(255, 255, 255, 0.82);
+  --glass-border: rgba(255, 255, 255, 0.9);
+  --glass-edge: rgba(16, 27, 53, 0.1);
+  --glass-hi: rgba(255, 255, 255, 0.95);
+  --glass-shadow: 0 1px 2px rgba(16, 27, 53, 0.05), 0 18px 48px -18px rgba(16, 27, 53, 0.22);
+  --blur: 18px;
+  --cyan-400: #64d9ff;
+  --sky-top: #dbe8ff; --sky-bottom: #f3f6fc;
+  --glow-blue: rgba(8, 126, 255, 0.16); --glow-gold: rgba(239, 191, 36, 0.2);
 }
 
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --bg: #0a1226;
-  --surface: #101b35;
-  --surface-2: #16254a;
-  --surface-3: #1f3260;
+  --bg: #050b18;
+  --surface: rgba(16, 27, 53, 0.66);
+  --surface-2: rgba(31, 50, 96, 0.5);
+  --surface-3: rgba(46, 72, 130, 0.55);
   --text: #eef2fa;
   --text-2: #cdd5e4;
   --muted: #a3aec4;
@@ -99,4 +111,13 @@
   --shadow-2: 0 0 0 1px var(--line), 0 12px 32px -12px rgba(0, 0, 0, 0.55);
   --shadow-3: 0 0 0 1px var(--line), 0 28px 64px -16px rgba(0, 0, 0, 0.7);
   --scrim: rgba(3, 7, 16, 0.65);
+
+  --glass-bg: rgba(14, 26, 54, 0.5);
+  --glass-bg-strong: rgba(10, 20, 44, 0.78);
+  --glass-border: rgba(160, 200, 255, 0.22);
+  --glass-edge: rgba(255, 255, 255, 0.08);
+  --glass-hi: rgba(255, 255, 255, 0.16);
+  --glass-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset, 0 20px 56px -18px rgba(0, 0, 0, 0.7);
+  --sky-top: #0a1730; --sky-bottom: #050b18;
+  --glow-blue: rgba(8, 126, 255, 0.28); --glow-gold: rgba(239, 191, 36, 0.16);
 }

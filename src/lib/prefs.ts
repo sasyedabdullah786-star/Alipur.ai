@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 
 /** Small, corruption-safe localStorage wrapper (storage can throw in private modes). */
 export const store = {
@@ -40,12 +40,15 @@ function resolveTheme(theme: Theme) {
 
 export function useTheme() {
   const theme = useSyncExternalStore(themePref.subscribe, themePref.read, () => 'system' as Theme)
+  const [resolved, setResolved] = useState<'light' | 'dark'>(() => (typeof document === 'undefined' ? 'dark' : document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'))
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
     const apply = () => {
-      document.documentElement.dataset.theme = resolveTheme(theme)
+      const next = resolveTheme(theme) as 'light' | 'dark'
+      document.documentElement.dataset.theme = next
+      setResolved(next)
       const meta = document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')
-      meta.forEach((m) => m.setAttribute('content', resolveTheme(theme) === 'dark' ? '#0A1226' : '#FBFBFD'))
+      meta.forEach((m) => m.setAttribute('content', next === 'dark' ? '#050B18' : '#F3F6FC'))
       // When the user picked a theme explicitly, a single colour wins over the media-scoped tags.
       meta.forEach((m) => m.removeAttribute('media'))
     }
@@ -53,9 +56,16 @@ export function useTheme() {
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
   }, [theme])
-  const setTheme = useCallback((value: Theme) => themePref.write(value), [])
-  const cycle = useCallback(() => themePref.write(theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system'), [theme])
-  return { theme, setTheme, cycle }
+  const animate = () => {
+    if (readMotionPref() === 'reduced') return
+    const root = document.documentElement
+    root.classList.add('theme-anim')
+    window.setTimeout(() => root.classList.remove('theme-anim'), 420)
+  }
+  const setTheme = useCallback((value: Theme) => { animate(); themePref.write(value) }, [])
+  /** The header toggle: flips between light and dark, based on what is showing right now. */
+  const toggle = useCallback(() => { animate(); themePref.write(resolveTheme(themePref.read()) === 'dark' ? 'light' : 'dark') }, [])
+  return { theme, resolved, setTheme, toggle }
 }
 
 export function useMotionPref() {

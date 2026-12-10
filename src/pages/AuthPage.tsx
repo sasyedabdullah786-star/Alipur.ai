@@ -32,7 +32,7 @@ export default function AuthPage() {
     <div className="auth-page">
       <header className="auth-top"><Brand /><div style={{ display: 'flex', gap: 8, alignItems: 'center' }}><ThemeButton /><Link to="/chat" className="btn btn-sm">Back to chat</Link></div></header>
       <main id="main" className="auth-wrap" tabIndex={-1}>
-        <div className="auth-card">
+        <div className="auth-card glass-strong">
           {loading ? <p role="status">Checking your account…</p> : user ? (
             <>
               <h1>You’re signed in</h1>

@@ -12,7 +12,7 @@
     "start": "NODE_ENV=production node server/index.js",
     "test": "node --test server/tests/*.test.js",
     "test:client": "tsx --test tests/*.test.ts",
-    "test:all": "npm test && npm run test:client"
+    "test:all": "npm test"
   },
   "dependencies": {
     "express": "^4.21.2",

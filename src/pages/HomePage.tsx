@@ -1,107 +1,146 @@
-import { Icon } from '../components/Icon'
+import { useCallback, useRef, useState, type FormEvent, type PointerEvent } from 'react'
+import { Icon, type IconName } from '../components/Icon'
 import { PageLayout } from '../components/PageLayout'
-import { Story } from '../components/story/Story'
-import { areas, principles } from '../lib/content'
+import { HeroScene, HeroSky, useHeroMotion } from '../components/hero/HeroScene'
+import { BooksIllustration, BrainIllustration, DomesIllustration, MapIllustration } from '../components/hero/Illustrations'
 import { assets, links } from '../lib/brand'
-import { Link } from '../lib/router'
+import { detectTier, type Tier } from '../lib/perf'
+import { Link, navigate } from '../lib/router'
+
+const askUrl = (text: string) => `/chat?message=${encodeURIComponent(text)}`
+
+const shortcuts: Array<[IconName, string, string]> = [
+  ['mapPin', 'About Alipur', 'Tell me about Alipur'],
+  ['book', 'Marja Information', 'Which Marja sources can you answer from?'],
+  ['landmark', 'Iranian Institutions', 'Tell me about Iranian institutions and seminaries'],
+  ['sparkles', 'General Knowledge', 'Explain how to read a bank passbook'],
+]
+
+const cards = [
+  { title: 'Alipur Information', text: 'History, places, and local resources.', prompt: 'Tell me about Alipur', art: <MapIllustration /> },
+  { title: 'Islamic Knowledge', text: 'Twelver Shia Islam and Marja Guidance.', prompt: 'What is the meaning of Ashura?', art: <DomesIllustration /> },
+  { title: 'Iranian Resources', text: 'Institutions and Research.', prompt: 'What is the Qom seminary?', art: <BooksIllustration /> },
+  { title: 'General Knowledge', text: 'Answers for everyday questions.', prompt: 'Explain how to read a bank passbook', art: <BrainIllustration /> },
+]
+
+const trust: Array<[IconName, string, string]> = [
+  ['shieldCheck', 'Reviewed Sources', 'Only approved material is searched'],
+  ['phone', 'Light & Phone-friendly', 'Built and tested for small screens'],
+  ['languages', 'Multilingual Support', 'English, Kannada, Urdu, Roman Urdu'],
+  ['users', 'Built for Our Community', 'Made for the people of Alipur'],
+]
+
+const checks = [
+  ['You ask', 'In English, Kannada, Urdu or Roman Urdu. For a ruling, Alipur AI first asks which Marja you follow.'],
+  ['Approved sources only', 'It searches material a human reviewer approved. Unreviewed imports are never searched.'],
+  ['Answer with citations', 'Numbered references open the source and the passage used.'],
+  ['Honest when unsure', 'With no approved source, the answer is labelled as general — or it says it cannot verify.'],
+]
+
+function Tilt({ to, children }: { to: string; children: React.ReactNode }) {
+  const onMove = useCallback((e: PointerEvent<HTMLAnchorElement>) => {
+    if (e.pointerType !== 'mouse') return
+    const el = e.currentTarget, r = el.getBoundingClientRect()
+    el.style.setProperty('--rx', `${(-((e.clientY - r.top) / r.height - 0.5) * 9).toFixed(2)}deg`)
+    el.style.setProperty('--ry', `${(((e.clientX - r.left) / r.width - 0.5) * 11).toFixed(2)}deg`)
+  }, [])
+  const reset = useCallback((e: PointerEvent<HTMLAnchorElement>) => { e.currentTarget.style.setProperty('--rx', '0deg'); e.currentTarget.style.setProperty('--ry', '0deg') }, [])
+  return <Link to={to} className="kcard glass" onPointerMove={onMove} onPointerLeave={reset}>{children}</Link>
+}
 
 export default function HomePage() {
+  const root = useRef<HTMLElement>(null)
+  const [tier, setTier] = useState<Tier>(() => detectTier())
+  const [q, setQ] = useState('')
+  useHeroMotion(root, tier)
+  const slow = useCallback(() => setTier((t) => (t === 'full' ? 'lite' : t)), [])
+  const submit = (e: FormEvent) => { e.preventDefault(); navigate(q.trim() ? askUrl(q.trim().slice(0, 2500)) : '/chat') }
+
   return (
-    <PageLayout title="Alipur AI" overlay>
-      <Story />
+    <PageLayout title="Alipur AI — Ask. Learn. Explore.">
+      <section className={`hero tier-${tier}`} ref={root}>
+        <HeroSky tier={tier} />
+        <div className="hero-grid">
+          <div className="hero-copy">
+            <p className="hero-badge glass-pill"><span className="dot" aria-hidden="true" />Your Trusted AI Assistant in Alipur</p>
+            <h1><span className="h-name">Alipur <em>AI</em></span><span className="h-tag">Ask. Learn. Explore.</span></h1>
+            <p className="hero-lede">Your intelligent companion for Alipur, Islamic knowledge, Marja resources, and beyond — with verified sources.</p>
+            <form className="hero-ask glass-pill" onSubmit={submit} role="search" aria-label="Ask Alipur AI">
+              <Icon name="sparkles" size={22} className="ask-spark" />
+              <label className="sr-only" htmlFor="hero-q">Ask anything</label>
+              <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask anything..." maxLength={2500} autoComplete="off" enterKeyHint="send" dir="auto" />
+              <button className="ask-send" aria-label="Ask"><Icon name="arrowRight" size={22} /></button>
+            </form>
+            <ul className="shortcuts" aria-label="Start with a topic">
+              {shortcuts.map(([icon, label, prompt]) => (
+                <li key={label}><Link to={askUrl(prompt)} className="shortcut glass-pill"><Icon name={icon} size={16} />{label}</Link></li>
+              ))}
+            </ul>
+          </div>
+          <HeroScene tier={tier} onSlow={slow} />
+        </div>
+        <a className="scroll-cue" href="#story" aria-label="Scroll to explore"><span className="mouse" aria-hidden="true" />Scroll to explore<Icon name="chevronDown" size={16} /></a>
+      </section>
 
-      <section className="home-statement" id="what" aria-labelledby="what-h">
-        <div className="container">
-          <p className="eyebrow reveal">What Alipur AI is</p>
-          <h2 id="what-h" className="statement reveal" style={{ ['--d' as string]: '60ms' }}>
-            A simple place to ask. <em>Built for Alipur, careful about its sources.</em>
-          </h2>
-          <div className="pillars">
-            {principles.map((item, i) => (
-              <article className="tile reveal" key={item.title} style={{ ['--d' as string]: `${i * 80}ms` }}>
-                <div className="tile-icon"><Icon name={item.icon} size={22} /></div>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
-              </article>
-            ))}
+      <section className="strip-wrap" id="story" aria-labelledby="strip-h">
+        <h2 id="strip-h" className="sr-only">Who is behind Alipur AI</h2>
+        <div className="container-wide">
+          <div className="brand-strip glass reveal">
+            <div className="bs-item reveal" style={{ '--d': '0ms' } as React.CSSProperties}>
+              <span className="bs-logo"><img src={assets.alipur} alt="Alipur AI logo" width="72" height="62" decoding="async" /></span>
+              <div><b className="bs-name">Alipur <em>AI</em></b><small>For a Smarter Community</small></div>
+            </div>
+            <span className="bs-arrow" aria-hidden="true"><i /></span>
+            <a className="bs-item reveal" href={links.abdi} target="_blank" rel="noopener noreferrer" style={{ '--d': '160ms' } as React.CSSProperties}>
+              <span className="bs-logo"><img src={assets.abdi} alt="ABDI — Abdullah's Intelligence logo" width="72" height="65" loading="lazy" decoding="async" /></span>
+              <div><small className="bs-pre">A Venture by</small><b className="bs-name">ABDI</b><small>Abdullah’s Intelligence</small></div>
+            </a>
+            <span className="bs-arrow" aria-hidden="true"><i /></span>
+            <a className="bs-item reveal" href={links.abdiXCode} target="_blank" rel="noopener noreferrer" style={{ '--d': '320ms' } as React.CSSProperties}>
+              <span className="bs-logo wide"><img src={assets.abdiXCode} alt="ABDI X CODE logo" width="120" height="59" loading="lazy" decoding="async" /></span>
+              <div><small className="bs-pre">Built with</small><b className="bs-name">ABDI X CODE</b><small>Innovating Together</small></div>
+            </a>
           </div>
         </div>
       </section>
 
-      <section className="section" aria-labelledby="areas-h">
-        <div className="container">
-          <div className="section-head reveal">
-            <p className="eyebrow">What you can ask</p>
-            <h2 id="areas-h">Five kinds of knowledge, kept distinct.</h2>
-            <p>Tap an example to try it. Alipur AI always tells you which kind of source an answer came from.</p>
+      <section className="features" aria-labelledby="feat-h">
+        <div className="container-wide features-grid">
+          <div className="features-intro reveal">
+            <p className="eyebrow eyebrow-gold eyebrow-line">Powerful Features</p>
+            <h2 id="feat-h">Knowledge at<br />Your <em>Fingertips</em></h2>
+            <p>Get accurate, reliable and easy-to-understand information across multiple domains.</p>
+            <Link to="/knowledge" className="btn btn-outline-gold">Explore Features <Icon name="arrowRight" size={16} /></Link>
           </div>
-          <div className="areas">
-            {areas.map((area, i) => (
-              <article className="area reveal" key={area.id}>
-                <span className="area-no">0{i + 1}</span>
-                <div><h3>{area.title}</h3><p>{area.text}</p></div>
-                <div className="area-ask">
-                  <Link className="chip" to={`/chat?message=${encodeURIComponent(area.prompt)}`}>{area.prompt} <Icon name="arrowUpRight" size={16} /></Link>
-                  <small>{area.note}</small>
-                </div>
-              </article>
+          <ul className="kcards">
+            {cards.map((c, i) => (
+              <li key={c.title} className="reveal" style={{ '--d': `${i * 90}ms` } as React.CSSProperties}>
+                <Tilt to={askUrl(c.prompt)}>
+                  <div className="kart">{c.art}</div>
+                  <h3>{c.title}</h3>
+                  <p>{c.text}</p>
+                  <span className="kgo" aria-hidden="true"><Icon name="arrowRight" size={16} /></span>
+                  <span className="sr-only">Ask about this topic</span>
+                </Tilt>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       </section>
 
-      <section className="section" aria-labelledby="checks-h">
-        <div className="container">
-          <div className="section-head reveal">
-            <p className="eyebrow">How answers are checked</p>
-            <h2 id="checks-h">Sources first. Then the answer.</h2>
-            <p>Reliable information matters more than a confident-sounding reply.</p>
-          </div>
+      <section className="section how" aria-labelledby="how-h">
+        <div className="container-wide">
+          <div className="section-head reveal"><p className="eyebrow eyebrow-gold">How it works</p><h2 id="how-h">Answers that show their work.</h2><p>Four steps behind every answer — and one plain rule: if it cannot be verified, Alipur AI says so.</p></div>
           <ol className="checks">
-            <li className="check reveal"><h3>You ask</h3><p>In your own words and your own language.</p></li>
-            <li className="check reveal" style={{ ['--d' as string]: '70ms' }}><h3>Approved sources only</h3><p>Local and religious answers draw only on material a human reviewer has approved. Unapproved material is never searched.</p></li>
-            <li className="check reveal" style={{ ['--d' as string]: '140ms' }}><h3>Citations you can open</h3><p>Claims carry numbered references like <span className="cite-demo">1</span> that open the original source.</p></li>
-            <li className="check reveal" style={{ ['--d' as string]: '210ms' }}><h3>Honest when unsure</h3><p>If no approved source supports a claim, Alipur AI says so. It never presents an AI answer as an official fatwa.</p></li>
+            {checks.map(([t, d], i) => <li key={t} className="check reveal" style={{ '--d': `${i * 80}ms` } as React.CSSProperties}><h3>{t}</h3><p>{d}</p></li>)}
           </ol>
-          <p className="cite reveal" style={{ marginTop: 20 }}>See what has been approved so far on the <Link className="text-link" to="/sources">Sources page</Link>.</p>
         </div>
       </section>
 
-      <section className="section" id="creators" aria-labelledby="creators-h">
-        <div className="container">
-          <div className="section-head reveal">
-            <p className="eyebrow eyebrow-gold">Who made it</p>
-            <h2 id="creators-h">An independent project, with two names behind it.</h2>
-          </div>
-          <div className="creators">
-            <article className="creator reveal">
-              <div className="creator-logo"><img src={assets.abdi} alt="ABDI — Abdullah's Intelligence" width="1770" height="1602" loading="lazy" decoding="async" /></div>
-              <div>
-                <span className="role">A venture by ABDI</span>
-                <h3>ABDI — Abdullah’s Intelligence</h3>
-                <p>The official identity behind Alipur AI.</p>
-                <a className="link-arrow" style={{ marginTop: 14 }} href={links.abdi} target="_blank" rel="noopener noreferrer">abdi.is-best.net <Icon name="arrowUpRight" size={16} /></a>
-              </div>
-            </article>
-            <article className="creator reveal" style={{ ['--d' as string]: '80ms' }}>
-              <div className="creator-logo"><img src={assets.abdiXCode} alt="ABDI X CODE — website development agency" width="710" height="350" loading="lazy" decoding="async" /></div>
-              <div>
-                <span className="role blue">Built with ABDI X CODE</span>
-                <h3>ABDI X CODE</h3>
-                <p>A website development agency. Web and product engineering for Alipur AI.</p>
-                <a className="link-arrow" style={{ marginTop: 14 }} href={links.abdiXCode} target="_blank" rel="noopener noreferrer">abdi-x-code.great-site.net <Icon name="arrowUpRight" size={16} /></a>
-              </div>
-            </article>
-          </div>
-          <p className="cite reveal" style={{ marginTop: 16 }}>These are two separate identities. <Link className="text-link" to="/project#creators">Read how they relate</Link>.</p>
-        </div>
-      </section>
-
-      <div className="container final-cta">
-        <div className="page-cta reveal">
-          <div><h2>Ask your first question.</h2><p>No account needed to try it.</p></div>
-          <Link to="/chat" className="btn btn-gold btn-lg">Open Alipur AI <Icon name="arrowRight" size={18} /></Link>
-        </div>
+      <div className="container-wide">
+        <ul className="trust glass-pill reveal" aria-label="Product qualities">
+          {trust.map(([icon, t, d]) => <li key={t}><Icon name={icon} size={20} /><span><b>{t}</b><small>{d}</small></span></li>)}
+        </ul>
       </div>
     </PageLayout>
   )

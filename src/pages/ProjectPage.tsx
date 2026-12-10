@@ -1,7 +1,8 @@
 import { Icon } from '../components/Icon'
 import { PageHero } from '../components/PageHero'
 import { PageLayout } from '../components/PageLayout'
-import { assets, links } from '../lib/brand'
+import { assets } from '../lib/brand'
+import { Link } from '../lib/router'
 
 export default function ProjectPage() {
   return (
@@ -16,11 +17,11 @@ export default function ProjectPage() {
           <article className="creator"><div className="creator-logo"><img src={assets.abdi} alt="ABDI — Abdullah's Intelligence" width="1770" height="1602" loading="lazy" decoding="async" /></div>
             <div><span className="role">A venture by ABDI</span><h3>ABDI — Abdullah’s Intelligence</h3>
               <p>The identity behind Alipur AI: the project’s owner and direction.</p>
-              <a className="link-arrow" style={{ marginTop: 14 }} href={links.abdi} target="_blank" rel="noopener noreferrer">abdi.is-best.net <Icon name="arrowUpRight" size={16} /></a></div></article>
+              <Link className="link-arrow" style={{ marginTop: 14 }} to="/abdi">About ABDI <Icon name="arrowRight" size={16} /></Link></div></article>
           <article className="creator"><div className="creator-logo"><img src={assets.abdiXCode} alt="ABDI X CODE — website development agency" width="710" height="350" loading="lazy" decoding="async" /></div>
             <div><span className="role blue">Built with ABDI X CODE</span><h3>ABDI X CODE</h3>
               <p>A website development agency that provides web and product engineering.</p>
-              <a className="link-arrow" style={{ marginTop: 14 }} href={links.abdiXCode} target="_blank" rel="noopener noreferrer">abdi-x-code.great-site.net <Icon name="arrowUpRight" size={16} /></a></div></article>
+              <Link className="link-arrow" style={{ marginTop: 14 }} to="/abdi-x-code">About ABDI X CODE <Icon name="arrowRight" size={16} /></Link></div></article>
         </div>
       </div></section>
       <section className="section"><div className="container container-narrow prose">

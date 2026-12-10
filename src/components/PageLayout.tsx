@@ -1,10 +1,11 @@
 import { useEffect, type ReactNode } from 'react'
 import { SiteHeader } from './SiteHeader'
 import { SiteFooter } from './SiteFooter'
+import { ChatWidget } from './ChatWidget'
 import { setTitle } from '../lib/router'
 
 /** Shared chrome for public pages: skip link, header, <main> landmark, footer, scroll reveal. */
-export function PageLayout({ title, overlay = false, children }: { title: string; overlay?: boolean; children: ReactNode }) {
+export function PageLayout({ title, children }: { title: string; children: ReactNode }) {
   useEffect(() => { setTitle(title) }, [title])
 
   useEffect(() => {
@@ -22,9 +23,10 @@ export function PageLayout({ title, overlay = false, children }: { title: string
   return (
     <>
       <a className="skip-link" href="#main">Skip to content</a>
-      <SiteHeader overlay={overlay} />
+      <SiteHeader />
       <main id="main" tabIndex={-1}>{children}</main>
       <SiteFooter />
+      <ChatWidget />
     </>
   )
 }

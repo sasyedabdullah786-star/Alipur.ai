@@ -15,14 +15,15 @@ export function SiteFooter() {
           <h2>Explore</h2>
           <Link to="/chat">Ask a question</Link>
           <Link to="/about">About Alipur</Link>
-          <Link to="/features">What it does</Link>
+          <Link to="/knowledge">Knowledge</Link>
           <Link to="/sources">Sources</Link>
           <Link to="/faq">Help &amp; FAQ</Link>
         </nav>
         <nav aria-label="Project" className="footer-col">
           <h2>The project</h2>
           <Link to="/project">About Alipur AI</Link>
-          <Link to="/project#creators">Who built it</Link>
+          <Link to="/abdi">ABDI</Link>
+          <Link to="/abdi-x-code">ABDI X CODE</Link>
           <Link to="/contact">Contact</Link>
           <Link to="/privacy">Privacy</Link>
           <Link to="/settings">Settings</Link>

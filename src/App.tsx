@@ -3,6 +3,7 @@ import { AuthProvider } from './lib/AuthContext'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { useLocation, restoreScroll } from './lib/router'
 import { useMotionPref, useTheme } from './lib/prefs'
+import { Ambient } from './components/Ambient'
 
 type Page = LazyExoticComponent<ComponentType>
 const page = (load: () => Promise<{ default: ComponentType }>): Page => lazy(load)
@@ -13,7 +14,9 @@ const Auth = page(() => import('./pages/AuthPage'))
 const Admin = page(() => import('./pages/admin/AdminApp'))
 const AboutAlipur = page(() => import('./pages/AboutAlipurPage'))
 const Project = page(() => import('./pages/ProjectPage'))
-const Features = page(() => import('./pages/FeaturesPage'))
+const Knowledge = page(() => import('./pages/KnowledgePage'))
+const Abdi = page(() => import('./pages/AbdiPage'))
+const AbdiXCode = page(() => import('./pages/AbdiXCodePage'))
 const Sources = page(() => import('./pages/SourcesPage'))
 const Faq = page(() => import('./pages/FaqPage'))
 const Contact = page(() => import('./pages/ContactPage'))
@@ -22,7 +25,7 @@ const Settings = page(() => import('./pages/SettingsPage'))
 const NotFound = page(() => import('./pages/NotFoundPage'))
 
 const exact: Record<string, Page> = {
-  '/': Home, '/auth': Auth, '/login': Auth, '/about': AboutAlipur, '/project': Project, '/features': Features,
+  '/': Home, '/auth': Auth, '/login': Auth, '/about': AboutAlipur, '/project': Project, '/features': Knowledge, '/knowledge': Knowledge, '/abdi': Abdi, '/abdi-x-code': AbdiXCode,
   '/sources': Sources, '/faq': Faq, '/contact': Contact, '/privacy': Privacy, '/settings': Settings,
 }
 
@@ -49,6 +52,7 @@ export default function App() {
   return (
     <ErrorBoundary>
       <AuthProvider>
+        <Ambient />
         <Router />
       </AuthProvider>
     </ErrorBoundary>
