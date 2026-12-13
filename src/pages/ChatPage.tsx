@@ -46,11 +46,13 @@ function formatSourceDate(raw?: string | null) {
 
 function SourceCard({ source, active, strings }: { source: Citation; active: boolean; strings: (typeof ui)['en'] }) {
   const no = String(source?.id ?? '').replace(/^S/i, '')
-  const trustLabel = source.trust_tier === 'official'
-    ? strings.officialSource
-    : source.live
-      ? strings.liveSource
-      : strings.reviewedSource
+  const trustLabel = source.google_search || source.trust_tier === 'google_search'
+    ? strings.googleSearchSource
+    : source.trust_tier === 'official'
+      ? strings.officialSource
+      : source.live
+        ? strings.liveSource
+        : strings.reviewedSource
   const dateStr = formatSourceDate(source.published_at)
   const meta = [
     source.publisher,
@@ -100,9 +102,13 @@ function Bubble({ message, prevQuestion, language, strings, animate, onPick, onR
   const [fbBusy, setFbBusy] = useState(false)
   const [fbError, setFbError] = useState('')
   const isUser = message.role === 'user'
-  const reveal = useReveal(message.text, animate && !isUser && !message.error)
   const sources = message.sources || []
   const tr = message.transparency
+  const poweredBy = message.powered_by || tr?.powered_by || (sources.some((s) => !s.google_search && s.trust_tier !== 'google_search') ? 'ABD"I' : null)
+  const displayMarkdown = !isUser && !message.error && poweredBy
+    ? String(message.text || '').replace(/\n{1,2}(?:_|\*\*)?Powered by (?:Google|ABD["“”']?I)(?:_|\*\*)?\s*$/i, '').trim()
+    : message.text
+  const reveal = useReveal(displayMarkdown, animate && !isUser && !message.error)
   const marjaName = tr?.marja_isolated || message.authority
 
   if (isUser) return <div className="msg msg-user"><div className="bubble" dir="auto">{message.text}</div></div>
@@ -182,7 +188,7 @@ function Bubble({ message, prevQuestion, language, strings, animate, onPick, onR
               <p className="msg-note"><Icon name="info" size={15} /><span>{strings.machineTranslated}</span></p>
             ) : null}
             {message.kind === 'answer' && !message.notice && sources.length === 0 && tr?.evidence_level !== 'insufficient_evidence' && (
-              <p className="msg-note"><Icon name="info" size={15} /><span>{strings.general}</span></p>
+              <p className="msg-note"><Icon name="info" size={15} /><span>{poweredBy === 'Google' ? strings.googleGeneralNote : strings.general}</span></p>
             )}
             {sources.length > 0 && (
               <div className="srcs">
@@ -191,6 +197,9 @@ function Bubble({ message, prevQuestion, language, strings, animate, onPick, onR
                 </button>
                 {open && <ol className="src-list">{sources.map((s) => <SourceCard key={s.id} source={s} active={active === s.id} strings={strings} />)}</ol>}
               </div>
+            )}
+            {message.kind !== 'clarification' && poweredBy && (
+              <p className="msg-powered">Powered by <strong>{poweredBy}</strong></p>
             )}
             <div className="msg-tools">
               <button type="button" className="icon-btn icon-btn-sm" onClick={copy} aria-label={copied ? 'Copied' : 'Copy answer'}><Icon name={copied ? 'check' : 'copy'} size={16} /></button>
@@ -332,6 +341,7 @@ export default function ChatPage() {
         confidence: reply.confidence,
         category: reply.category,
         authority: reply.authority,
+        powered_by: reply.powered_by || reply.transparency?.powered_by,
         transparency: reply.transparency,
         at: Date.now(),
       }

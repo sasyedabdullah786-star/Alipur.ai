@@ -5,7 +5,7 @@ const PATTERNS = {
   sistani: /\b(sistani|seestani|sayyid\s+ali\s+sistani)\b/i,
   makarem: /\b(makarem|makarim)\b/i,
   wahid: /\b(wahid\s+khorasani|wahid\s+khurasani|wahid)\b/i,
-  khamenei: /\b(khamenei|khamenayi|khamnei)\b/i,
+  khamenei: /\b(khamenei|khamenayi|khamnei|khameini)\b/i,
   shirazi: /\b(shirazi|sayed\s+shirazi)\b/i,
 }
 const RULING_TERMS = /\b(fatwa|ruling|marja|marja-e|haram|halal|wajib|mustahab|makruh|najis|taharah|prayer|salah|namaz|fasting|roza|khums|zakat)\b/i
@@ -220,7 +220,43 @@ export function toPublicSources(sources, selectedLanguage = 'en') {
       ...(source.page_number != null ? { page_number: source.page_number } : {}),
       ...(source.section_heading ? { section_heading: source.section_heading } : {}),
       ...(source.live ? { live: true } : {}),
+      ...(source.google_search ? { google_search: true } : {}),
     }
+  })
+}
+
+const NOISE_STOPWORDS = new Set(
+  'a an and are as at be by for from has have how i in is it of on or that the their this to was what when where which who why with about into tell explain describe give find show please hai hain kya kaun kahan kab kaise kyun imam sayyid sayed syed ayatollah ayatullah shaykh sheikh shaikh maulana molana moulana'.split(' '),
+)
+
+const ENTITY_EQUIVALENTS = {
+  khamenei: ['khamenei', 'khamenayi', 'khamnei', 'khameini'],
+  khomeini: ['khomeini', 'khomaini'],
+  jafaria: ['jafaria', 'jafria', 'jafariya'],
+  alipur: ['alipur', 'alipura', 'allipura', 'alipuram'],
+}
+
+/**
+ * Returns false when weak/low-confidence retrieved chunks do not actually mention
+ * any distinguishing term from the query (e.g., noisy semantic fallback matching an unrelated page),
+ * allowing chatHandler to switch cleanly to Google AI / Google Search fallback.
+ */
+export function hasRelevantApprovedCoverage(sources = [], query = '', intent = null, confidence = null) {
+  if (!Array.isArray(sources) || sources.length === 0) return false
+  if (confidence?.level !== 'low') return true
+  if (typeof confidence?.term_coverage === 'number' && confidence.term_coverage > 0) return true
+
+  const focus = String(intent?.entity || query || '').toLowerCase()
+  const rawTokens = focus.replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter((t) => t.length >= 3 && !NOISE_STOPWORDS.has(t))
+  if (rawTokens.length === 0) return true
+
+  const corpus = sources
+    .map((s) => `${s.title || ''} ${s.section_heading || ''} ${s.excerpt || ''}`.toLowerCase())
+    .join(' ')
+
+  return rawTokens.some((tok) => {
+    const alts = ENTITY_EQUIVALENTS[tok] || [tok]
+    return alts.some((variant) => corpus.includes(variant))
   })
 }
 
@@ -281,6 +317,8 @@ export function evaluateEvidenceTransparency({
   mixedLanguage = false,
   unsupportedLanguageRequested = null,
   liveSearchUsed = false,
+  googleSearchGrounded = false,
+  poweredBy = 'ABD"I',
   authority = null,
   ruling = false,
   mentionsLocal = false,
@@ -290,7 +328,7 @@ export function evaluateEvidenceTransparency({
 
   const officialUsed = sources.some((s) => s.trust_tier === 'official')
   const reviewedUsed = sources.some((s) => s.trust_tier === 'reviewed' || s.upstream_verification === 'REVIEWED_BASELINE')
-  const onlyCandidateSources = sources.length > 0 && sources.every((s) => !officialUsed && !reviewedUsed && !s.live)
+  const onlyCandidateSources = sources.length > 0 && sources.every((s) => !officialUsed && !reviewedUsed && !s.live && !s.google_search)
   const crossLanguageOrMachineTranslated = sources.some(
     (s) => s.translations?.[selectedLanguage]?.is_machine_translated || (s.language && s.language !== selectedLanguage),
   )
@@ -303,8 +341,10 @@ export function evaluateEvidenceTransparency({
   }
 
   let evidenceLevel = 'general_knowledge'
-  if (sources.length === 0) {
-    evidenceLevel = (ruling || Boolean(authority) || mentionsLocal) ? 'insufficient_evidence' : 'general_knowledge'
+  if (sources.length === 0 || poweredBy === 'Google') {
+    evidenceLevel = (ruling || mentionsLocal || (Boolean(authority) && googleSearchGrounded === false && poweredBy !== 'Google')) && sources.length === 0
+      ? 'insufficient_evidence'
+      : 'general_knowledge'
   } else if (!citationValid || effectiveConfidence === 'low' || effectiveConfidence === 'none') {
     evidenceLevel = 'limited_evidence'
   } else if (effectiveConfidence === 'high' && (officialUsed || reviewedUsed || liveSearchUsed)) {
@@ -322,6 +362,8 @@ export function evaluateEvidenceTransparency({
       official_source_used: officialUsed,
       reviewed_source_used: reviewedUsed,
       live_source_used: Boolean(liveSearchUsed),
+      google_search_grounded: Boolean(googleSearchGrounded),
+      powered_by: poweredBy,
       selected_language: selectedLanguage,
       detected_input_language: detectedLanguage,
       mixed_language_query: Boolean(mixedLanguage),

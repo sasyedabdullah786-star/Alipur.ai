@@ -259,6 +259,52 @@ export function extractInteractionOutput(payload) {
   return candidateParts.join('\n').trim()
 }
 
+export function extractInteractionGroundingSources(payload, { max = 5 } = {}) {
+  const seen = new Set()
+  const out = []
+
+  const pushSource = (rawUrl, rawTitle, rawPublisher = null) => {
+    if (!rawUrl || typeof rawUrl !== 'string') return
+    const trimmed = rawUrl.trim()
+    if (!/^https:\/\//i.test(trimmed)) return
+    let hostname = null
+    try {
+      hostname = new URL(trimmed).hostname.replace(/^www\./, '')
+    } catch {
+      return
+    }
+    if (!hostname || seen.has(trimmed)) return
+    seen.add(trimmed)
+    const title = typeof rawTitle === 'string' && rawTitle.trim() ? rawTitle.trim().slice(0, 220) : hostname
+    out.push({
+      title,
+      url: trimmed,
+      publisher: rawPublisher || hostname,
+      google_search: true,
+    })
+  }
+
+  const scanContainer = (item) => {
+    if (!item || typeof item !== 'object') return
+    if (item.web?.uri) pushSource(item.web.uri, item.web.title, null)
+    if (item.uri && item.title) pushSource(item.uri, item.title, null)
+    if (item.url) pushSource(item.url, item.title || item.name, item.source || item.domain || null)
+    if (Array.isArray(item.results)) item.results.forEach(scanContainer)
+    if (Array.isArray(item.annotations)) item.annotations.forEach(scanContainer)
+    if (Array.isArray(item.content)) item.content.forEach(scanContainer)
+    if (Array.isArray(item.grounding_chunks)) item.grounding_chunks.forEach(scanContainer)
+    if (Array.isArray(item.groundingChunks)) item.groundingChunks.forEach(scanContainer)
+  }
+
+  scanContainer(payload?.grounding_metadata)
+  scanContainer(payload?.groundingMetadata)
+  for (const cand of payload?.candidates || []) scanContainer(cand?.groundingMetadata || cand?.grounding_metadata)
+  for (const block of payload?.outputs || []) scanContainer(block)
+  for (const step of payload?.steps || []) scanContainer(step)
+
+  return out.slice(0, max)
+}
+
 function makeCacheKey(payload) {
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex')
 }
@@ -267,6 +313,7 @@ function makeCacheKey(payload) {
  * Centralized Gemini Interactions runner:
  *  - Verifies free-tier model eligibility before sending requests
  *  - Rotates healthy API keys and models without exposing credentials
+ *  - Supports optional Google Search grounding with seamless fallback when tool quota is unavailable
  *  - Applies bounded jittered exponential backoff on transient 429/503 when single key/model hits rate limits
  *  - Coalesces identical in-flight deterministic calls and optionally caches safe deterministic outputs
  */
@@ -275,6 +322,7 @@ export async function callGeminiInteraction({
   input,
   systemInstruction,
   maxOutputTokens = 2400,
+  enableGoogleSearch = false,
   cacheKeyPayload = null,
   timeoutMs = 35_000,
   maxBackoffRetries = 2,
@@ -318,117 +366,154 @@ export async function callGeminiInteraction({
     const runPass = async (allowRetryPass) => {
       for (let m = 0; m < models.length; m += 1) {
         const model = models[m]
-        const body = JSON.stringify({
-          model,
-          input,
-          system_instruction: systemInstruction,
-          store: false,
-          generation_config: { max_output_tokens: maxOutputTokens },
-        })
+        const toolModes = enableGoogleSearch ? [true, false] : [false]
 
         for (let i = 0; i < keys.length; i += 1) {
           const apiKey = keys[i]
-          const controller = new AbortController()
-          const timer = setTimeout(() => controller.abort(), timeoutMs)
-          try {
-            const response = await fetch(INTERACTIONS_API_URL, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                'x-goog-api-key': apiKey,
-                'Api-Revision': '2026-05-20',
-              },
-              body,
-              signal: controller.signal,
-            })
-            const payload = await response.json().catch(() => ({}))
-            if (!response.ok) {
-              const upstreamCode = payload?.error?.code || payload?.error?.status || null
-              if (response.status === 429) metrics.quota_429_count += 1
-              if (response.status === 503) metrics.upstream_503_count += 1
-              metrics.upstream_errors += 1
-              metrics.last_error_at = new Date().toISOString()
-              metrics.last_error_code = upstreamCode || `HTTP_${response.status}`
+          let advanceToNextKey = false
+          let advanceToNextModel = false
 
-              if (response.status === 429 || response.status === 403 || response.status === 401 || response.status === 400) {
-                markGeminiKeyLimited(apiKey)
-              }
+          for (const useSearchTool of toolModes) {
+            const payloadBody = {
+              model,
+              input,
+              system_instruction: systemInstruction,
+              store: false,
+              generation_config: { max_output_tokens: maxOutputTokens },
+            }
+            if (useSearchTool) {
+              payloadBody.tools = [{ type: 'google_search' }]
+            }
+            const body = JSON.stringify(payloadBody)
 
-              const isKeyError = [400, 401, 402, 403, 429].includes(response.status)
-              const shouldTryNextKey = isKeyError && i < keys.length - 1
-              const isModelUnavailable = [400, 401, 402, 403, 404, 500, 502, 503].includes(response.status)
-              if ([404, 500, 502, 503].includes(response.status)) markGeminiModelUnavailable(model)
-              const shouldTryNextModel = isModelUnavailable && m < models.length - 1
-
-              const message = response.status === 429
-                ? 'Free-tier AI rate limits were reached briefly. Please wait a few seconds and try again.'
-                : response.status === 503
-                  ? 'The AI service is temporarily busy. Please try again shortly.'
-                  : 'The AI service could not complete your request.'
-
-              lastError = new AppError(message, {
-                status: response.status === 429 ? 429 : response.status === 503 ? 503 : 502,
-                code: response.status === 429 ? 'GEMINI_QUOTA_EXHAUSTED' : 'GEMINI_REQUEST_FAILED',
+            const controller = new AbortController()
+            const timer = setTimeout(() => controller.abort(), timeoutMs)
+            try {
+              const response = await fetch(INTERACTIONS_API_URL, {
+                method: 'POST',
+                headers: {
+                  'Content-Type': 'application/json',
+                  'x-goog-api-key': apiKey,
+                  'Api-Revision': '2026-05-20',
+                },
+                body,
+                signal: controller.signal,
               })
+              const payload = await response.json().catch(() => ({}))
+              if (!response.ok) {
+                const upstreamCode = payload?.error?.code || payload?.error?.status || null
 
-              if (shouldTryNextKey || shouldTryNextModel) {
-                if (shouldTryNextKey) metrics.key_rotations += 1
-                else if (shouldTryNextModel) metrics.fallback_model_switches += 1
-                logger.info('gemini_upstream_fallback', { status: response.status, model, upstreamCode })
-                if (shouldTryNextKey) continue
-                break
+                // On free-tier keys, google_search grounding can hit quota/400/403/429 while normal inference works.
+                // Seamlessly fall back to standard model inference without penalizing the key cooldown.
+                if (useSearchTool && [400, 403, 404, 429, 500, 502, 503].includes(response.status)) {
+                  logger.info('gemini_google_search_tool_fallback', { status: response.status, model, upstreamCode })
+                  continue
+                }
+
+                if (response.status === 429) metrics.quota_429_count += 1
+                if (response.status === 503) metrics.upstream_503_count += 1
+                metrics.upstream_errors += 1
+                metrics.last_error_at = new Date().toISOString()
+                metrics.last_error_code = upstreamCode || `HTTP_${response.status}`
+
+                if (response.status === 429 || response.status === 403 || response.status === 401 || response.status === 400) {
+                  markGeminiKeyLimited(apiKey)
+                }
+
+                const isKeyError = [400, 401, 402, 403, 429].includes(response.status)
+                const shouldTryNextKey = isKeyError && i < keys.length - 1
+                const isModelUnavailable = [400, 401, 402, 403, 404, 500, 502, 503].includes(response.status)
+                if ([404, 500, 502, 503].includes(response.status)) markGeminiModelUnavailable(model)
+                const shouldTryNextModel = isModelUnavailable && m < models.length - 1
+
+                const message = response.status === 429
+                  ? 'Free-tier AI rate limits were reached briefly. Please wait a few seconds and try again.'
+                  : response.status === 503
+                    ? 'The AI service is temporarily busy. Please try again shortly.'
+                    : 'The AI service could not complete your request.'
+
+                lastError = new AppError(message, {
+                  status: response.status === 429 ? 429 : response.status === 503 ? 503 : 502,
+                  code: response.status === 429 ? 'GEMINI_QUOTA_EXHAUSTED' : 'GEMINI_REQUEST_FAILED',
+                })
+
+                if (shouldTryNextKey || shouldTryNextModel) {
+                  if (shouldTryNextKey) metrics.key_rotations += 1
+                  else if (shouldTryNextModel) metrics.fallback_model_switches += 1
+                  logger.info('gemini_upstream_fallback', { status: response.status, model, upstreamCode })
+                  if (shouldTryNextKey) {
+                    advanceToNextKey = true
+                    break
+                  }
+                  advanceToNextModel = true
+                  break
+                }
+
+                const retryableTransient = allowRetryPass && (response.status === 429 || response.status === 503)
+                if (retryableTransient) {
+                  return { retryableFailure: true }
+                }
+                throw lastError
               }
 
-              const retryableTransient = allowRetryPass && (response.status === 429 || response.status === 503)
-              if (retryableTransient) {
-                return { retryableFailure: true }
+              const answer = extractInteractionOutput(payload)
+              if (!answer) {
+                if (useSearchTool) {
+                  logger.info('gemini_google_search_empty_fallback', { model })
+                  continue
+                }
+                const outputTypes = Array.isArray(payload?.outputs)
+                  ? payload.outputs.map((b) => b?.type || 'unknown').slice(0, 6)
+                  : []
+                logger.warn('gemini_empty_output', {
+                  model,
+                  status: payload?.status || null,
+                  output_types: outputTypes,
+                })
+                lastError = new AppError('The AI service returned an empty response.', { status: 502, code: 'EMPTY_MODEL_RESPONSE' })
+                if (m < models.length - 1) {
+                  metrics.fallback_model_switches += 1
+                  advanceToNextModel = true
+                  break
+                }
+                throw lastError
               }
-              throw lastError
-            }
 
-            const answer = extractInteractionOutput(payload)
-            if (!answer) {
-              const outputTypes = Array.isArray(payload?.outputs)
-                ? payload.outputs.map((b) => b?.type || 'unknown').slice(0, 6)
-                : []
-              logger.warn('gemini_empty_output', {
-                model,
-                status: payload?.status || null,
-                output_types: outputTypes,
-              })
-              lastError = new AppError('The AI service returned an empty response.', { status: 502, code: 'EMPTY_MODEL_RESPONSE' })
-              if (m < models.length - 1) {
-                metrics.fallback_model_switches += 1
-                break
+              const groundingSources = useSearchTool ? extractInteractionGroundingSources(payload) : []
+              metrics.requests_ok += 1
+              metrics.last_success_at = new Date().toISOString()
+              metrics.last_model_used = payload.model || model
+              recordLatency(startedAt)
+              return {
+                ok: true,
+                value: {
+                  answer,
+                  model: payload.model || model,
+                  interaction_id: payload.id || null,
+                  cache_hit: false,
+                  ...(useSearchTool ? { google_search_used: true, grounding_sources: groundingSources } : {}),
+                },
               }
-              throw lastError
+            } catch (error) {
+              if (error?.name === 'AbortError') {
+                if (useSearchTool) {
+                  logger.info('gemini_google_search_timeout_fallback', { model })
+                  continue
+                }
+                metrics.upstream_errors += 1
+                metrics.last_error_at = new Date().toISOString()
+                metrics.last_error_code = 'GEMINI_TIMEOUT'
+                throw new AppError('The AI response took too long. Please try again.', { status: 504, code: 'GEMINI_TIMEOUT' })
+              }
+              if (error instanceof AppError) throw error
+              throw error
+            } finally {
+              clearTimeout(timer)
             }
-
-            metrics.requests_ok += 1
-            metrics.last_success_at = new Date().toISOString()
-            metrics.last_model_used = payload.model || model
-            recordLatency(startedAt)
-            return {
-              ok: true,
-              value: {
-                answer,
-                model: payload.model || model,
-                interaction_id: payload.id || null,
-                cache_hit: false,
-              },
-            }
-          } catch (error) {
-            if (error?.name === 'AbortError') {
-              metrics.upstream_errors += 1
-              metrics.last_error_at = new Date().toISOString()
-              metrics.last_error_code = 'GEMINI_TIMEOUT'
-              throw new AppError('The AI response took too long. Please try again.', { status: 504, code: 'GEMINI_TIMEOUT' })
-            }
-            if (error instanceof AppError) throw error
-            throw error
-          } finally {
-            clearTimeout(timer)
           }
+
+          if (advanceToNextModel) break
+          if (!advanceToNextKey) break
         }
       }
       return { retryableFailure: Boolean(lastError && (lastError.status === 429 || lastError.status === 503)) }

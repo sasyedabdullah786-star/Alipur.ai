@@ -55,6 +55,64 @@ export function createApp({ distDir = path.resolve(here, '../dist') } = {}) {
   app.use('/api', publicRouter)
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.', code: 'NOT_FOUND' }))
 
+  const DEFAULT_SITE_ORIGIN = 'https://alipur.ai.studio'
+  const PUBLIC_SITEMAP_ROUTES = [
+    { path: '/', changefreq: 'weekly', priority: '1.0' },
+    { path: '/chat', changefreq: 'weekly', priority: '0.9' },
+    { path: '/about', changefreq: 'monthly', priority: '0.8' },
+    { path: '/knowledge', changefreq: 'monthly', priority: '0.8' },
+    { path: '/sources', changefreq: 'weekly', priority: '0.8' },
+    { path: '/project', changefreq: 'monthly', priority: '0.7' },
+    { path: '/abdi', changefreq: 'monthly', priority: '0.7' },
+    { path: '/abdi-x-code', changefreq: 'monthly', priority: '0.6' },
+    { path: '/faq', changefreq: 'monthly', priority: '0.7' },
+    { path: '/contact', changefreq: 'monthly', priority: '0.6' },
+    { path: '/privacy', changefreq: 'yearly', priority: '0.5' },
+  ]
+  const resolveSiteOrigin = (req) => {
+    const rawHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim()
+    if (
+      /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(rawHost) &&
+      !rawHost.startsWith('127.0.0.1') &&
+      !rawHost.startsWith('localhost') &&
+      !/\.run\.app(?::\d+)?$/i.test(rawHost)
+    ) {
+      const proto = req.headers['x-forwarded-proto'] === 'http' ? 'http' : 'https'
+      return `${proto}://${rawHost}`
+    }
+    const envUrl = String(process.env.APP_URL || '').trim().replace(/\/+$/, '')
+    if (/^https?:\/\/[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(envUrl) && !/\.run\.app(?::\d+)?$/i.test(envUrl)) {
+      return envUrl
+    }
+    return DEFAULT_SITE_ORIGIN
+  }
+
+  app.get('/robots.txt', (req, res) => {
+    const origin = resolveSiteOrigin(req)
+    res.type('text/plain; charset=utf-8').send([
+      'User-agent: *',
+      'Allow: /',
+      'Disallow: /api/',
+      'Disallow: /admin',
+      'Disallow: /auth',
+      'Disallow: /login',
+      'Disallow: /settings',
+      '',
+      `Sitemap: ${origin}/sitemap.xml`,
+      '',
+    ].join('\n'))
+  })
+
+  app.get('/sitemap.xml', (req, res) => {
+    const origin = resolveSiteOrigin(req)
+    const urls = PUBLIC_SITEMAP_ROUTES.map(
+      (r) => `  <url>\n    <loc>${origin}${r.path}</loc>\n    <changefreq>${r.changefreq}</changefreq>\n    <priority>${r.priority}</priority>\n  </url>`,
+    ).join('\n')
+    res.type('application/xml; charset=utf-8').send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`,
+    )
+  })
+
   if (hasBuild) {
     app.use('/assets', express.static(path.join(distDir, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }))
     app.use(express.static(distDir, { index: false, maxAge: '1h' }))

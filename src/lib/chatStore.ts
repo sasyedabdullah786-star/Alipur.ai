@@ -13,6 +13,7 @@ export type Message = {
   confidence?: 'high' | 'medium' | 'low' | 'none'
   category?: string
   authority?: string | null
+  powered_by?: string
   transparency?: AnswerTransparency
   feedbackGiven?: 'helpful' | 'not_helpful'
   error?: boolean

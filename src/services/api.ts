@@ -21,6 +21,7 @@ export type Citation = {
   trust_tier?: string | null
   upstream_verification?: string | null
   live?: boolean
+  google_search?: boolean
 }
 export type AnswerTransparency = {
   evidence_level: 'verified_sources' | 'approved_sources' | 'limited_evidence' | 'insufficient_evidence' | 'general_knowledge'
@@ -29,6 +30,8 @@ export type AnswerTransparency = {
   official_source_used: boolean
   reviewed_source_used: boolean
   live_source_used: boolean
+  google_search_grounded?: boolean
+  powered_by?: string
   selected_language: string
   detected_input_language: string
   mixed_language_query: boolean
@@ -47,6 +50,7 @@ export type ChatReply = {
   retrieval_method?: string | null
   confidence?: 'high' | 'medium' | 'low' | 'none'
   live_search_used?: boolean
+  powered_by?: string
   category?: string
   authority?: string | null
   transparency?: AnswerTransparency

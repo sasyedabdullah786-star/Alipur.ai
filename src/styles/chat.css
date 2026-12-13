@@ -97,6 +97,8 @@
 
 .msg-badges { display: flex; flex-wrap: wrap; gap: 6px; }
 .msg-tag { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--r-pill); font-size: 0.7813rem; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+.msg-powered { margin: 2px 0 0; font-size: 0.8125rem; color: var(--muted); }
+.msg-powered strong { color: var(--text-2); font-weight: 600; }
 .msg-tools { align-items: center; flex-wrap: wrap; gap: 6px; }
 .fb-row { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .fb-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: var(--r-pill); font-size: 0.8125rem; font-weight: 500; color: var(--muted); background: transparent; transition: background var(--t-ui), color var(--t-ui), transform var(--t-press) var(--ease-out); }

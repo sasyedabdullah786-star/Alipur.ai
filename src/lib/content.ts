@@ -66,6 +66,8 @@ type UiStrings = {
   officialSource: string
   reviewedSource: string
   liveSource: string
+  googleSearchSource: string
+  googleGeneralNote: string
   translatedSource: string
   updatedLabel: string
   helpful: string
@@ -102,6 +104,8 @@ export const ui: Record<string, UiStrings> = {
     officialSource: 'Official source',
     reviewedSource: 'Educational / reviewed source',
     liveSource: 'Live verified',
+    googleSearchSource: 'Google Search reference',
+    googleGeneralNote: 'Answered by Google AI because no approved ABD"I source covered this query.',
     translatedSource: 'Translated from',
     updatedLabel: 'Date',
     helpful: 'Helpful',
@@ -142,6 +146,8 @@ export const ui: Record<string, UiStrings> = {
     officialSource: 'ಅಧಿಕೃತ ಮೂಲ',
     reviewedSource: 'ಪರಿಶೀಲಿಸಿದ ಶೈಕ್ಷಣಿಕ ಮೂಲ',
     liveSource: 'ನೇರ ಪರಿಶೀಲನೆ',
+    googleSearchSource: 'Google ಹುಡುಕಾಟ ಮೂಲ',
+    googleGeneralNote: 'ಅನುಮೋದಿತ ABD"I ಮೂಲದಲ್ಲಿ ಈ ಮಾಹಿತಿ ಇಲ್ಲದ ಕಾರಣ Google AI ಉತ್ತರಿಸಿದೆ.',
     translatedSource: 'ಮೂಲ ಭಾಷೆ:',
     updatedLabel: 'ದಿನಾಂಕ',
     helpful: 'ಉಪಯುಕ್ತ',
@@ -181,6 +187,8 @@ export const ui: Record<string, UiStrings> = {
     officialSource: 'سرکاری / مستند ماخذ',
     reviewedSource: 'تعلیمی / منظور شدہ ماخذ',
     liveSource: 'براہِ راست تصدیق شدہ',
+    googleSearchSource: 'گوگل سرچ حوالہ',
+    googleGeneralNote: 'منظور شدہ ABD"I ماخذ میں یہ تفصیل نہ ہونے پر گوگل اے آئی سے جواب دیا گیا ہے۔',
     translatedSource: 'اصل زبان:',
     updatedLabel: 'تاریخ',
     helpful: 'مفید',
@@ -220,6 +228,8 @@ export const ui: Record<string, UiStrings> = {
     officialSource: 'Sarkari / Mustanad makhaz',
     reviewedSource: 'Taleemi / Reviewed makhaz',
     liveSource: 'Live tasdeeq-shuda',
+    googleSearchSource: 'Google Search hawala',
+    googleGeneralNote: 'Manzoor-shuda ABD"I makhaz mein yeh tafseel na hone par Google AI ne jawab diya hai.',
     translatedSource: 'Asal zubaan:',
     updatedLabel: 'Tareekh',
     helpful: 'Mufeed',

@@ -14,6 +14,7 @@ import {
   detectAuthorities,
   detectQueryLanguage,
   evaluateEvidenceTransparency,
+  hasRelevantApprovedCoverage,
   mentionsLocalTopic,
   mergeLiveSources,
   noticeFor,
@@ -137,9 +138,17 @@ export function createChatHandler({
       throw new AppError('The approved knowledge library is not connected yet, so I cannot verify local or religious information.', { status: 503, code: 'KNOWLEDGE_NOT_CONFIGURED' })
     }
 
+    if (!ruling && sources.length > 0 && !hasRelevantApprovedCoverage(sources, retrievalQuery, intent, confidence)) {
+      sources = []
+      confidence = { level: 'none', reason: 'unrelated_low_confidence' }
+    }
+
     if (!confidence) {
       confidence = { level: sources.length ? 'medium' : 'none' }
     }
+
+    const sourceBacked = sources.length > 0
+    const poweredBy = sourceBacked ? 'ABD"I' : 'Google'
 
     logger.info('chat_retrieval_complete', {
       authority: authority || null,
@@ -147,12 +156,23 @@ export function createChatHandler({
       confidence: confidence.level,
       sources: sources.length,
       live_search_used: liveSearchUsed,
+      powered_by: poweredBy,
     })
 
     let result
     let fallbackUsed = false
     try {
-      result = await generate({ question: message, language, sources, authority, history, confidence, intent })
+      result = await generate({
+        question: message,
+        language,
+        sources,
+        authority,
+        history,
+        confidence,
+        intent,
+        ruling,
+        enableGoogleSearch: !sourceBacked,
+      })
     } catch (error) {
       const recoverable = ['EMPTY_MODEL_RESPONSE', 'GEMINI_REQUEST_FAILED', 'GEMINI_TIMEOUT', 'GEMINI_QUOTA_EXHAUSTED'].includes(error?.code)
       if (!recoverable && !sources.length) throw error
@@ -178,22 +198,48 @@ export function createChatHandler({
       fallbackUsed = true
     }
 
-    const citationCheck = validateCitations(finalAnswer, sources)
+    const resolvedCategory = authority ? 'marja' : (sources[0]?.category || (mentionsLocalTopic(message) ? 'alipur' : 'general'))
+    const groundingSources = !sourceBacked && !fallbackUsed && Array.isArray(result?.grounding_sources)
+      ? result.grounding_sources.map((g) => ({
+          title: g.title || 'Google Search source',
+          source_url: g.url || null,
+          source_name: g.publisher || 'Google Search',
+          category: resolvedCategory,
+          authority: authority || null,
+          trust_tier: 'google_search',
+          google_search: true,
+          excerpt: '',
+        }))
+      : []
+    const googleSearchGrounded = Boolean(!sourceBacked && !fallbackUsed && (result?.google_search_used || groundingSources.length > 0))
+    const displaySources = sourceBacked ? sources : groundingSources
+
+    const rawCitationCheck = validateCitations(finalAnswer, displaySources)
+    const citationCheck = !sourceBacked && rawCitationCheck.invalid_indices.length === 0
+      ? { ...rawCitationCheck, valid: true }
+      : rawCitationCheck
+
     const { effective_confidence: effectiveConfidence, transparency } = evaluateEvidenceTransparency({
-      sources,
-      retrievalConfidence: confidence,
+      sources: displaySources,
+      retrievalConfidence: sourceBacked ? confidence : { level: googleSearchGrounded ? 'medium' : 'none' },
       citationValidation: citationCheck,
       selectedLanguage: language,
       detectedLanguage: langDetection.detected_language,
       mixedLanguage: langDetection.mixed_language,
       unsupportedLanguageRequested,
-      liveSearchUsed,
+      liveSearchUsed: liveSearchUsed || googleSearchGrounded,
+      googleSearchGrounded,
+      poweredBy,
       authority,
       ruling,
       mentionsLocal: mentionsLocalTopic(message),
     })
 
-    const insufficientReason = sources.length === 0
+    if (!/powered by (google|abd["“”']?i)\b/i.test(finalAnswer)) {
+      finalAnswer = `${finalAnswer}\n\nPowered by ${poweredBy}`
+    }
+
+    const insufficientReason = !sourceBacked
       ? (authority ? 'no_authority_sources' : 'no_approved_sources')
       : !citationCheck.valid
         ? 'citation_validation_failed'
@@ -201,20 +247,18 @@ export function createChatHandler({
           ? 'low_retrieval_confidence'
           : null
 
-    const resolvedCategory = authority ? 'marja' : (sources[0]?.category || (mentionsLocalTopic(message) ? 'alipur' : 'general'))
-
     void Promise.resolve(
       recordTelemetry({
         question: message,
         language,
         category: resolvedCategory,
         authority,
-        sources,
-        retrievalMethod: method,
+        sources: displaySources,
+        retrievalMethod: sourceBacked ? method : (googleSearchGrounded ? 'google_search_grounding' : 'gemini_general_fallback'),
         confidence: { ...confidence, level: effectiveConfidence },
-        liveSearchUsed,
+        liveSearchUsed: liveSearchUsed || googleSearchGrounded,
         liveSearchAttempted,
-        retrievalFailed: retrievalFailed && sources.length === 0,
+        retrievalFailed: retrievalFailed && !sourceBacked,
         citationValid: citationCheck.valid,
         insufficientReason,
       }),
@@ -223,11 +267,12 @@ export function createChatHandler({
     return res.json({
       kind: 'answer',
       answer: finalAnswer,
-      sources: toPublicSources(sources, language),
-      retrieval_method: method,
+      sources: toPublicSources(displaySources, language),
+      retrieval_method: sourceBacked ? method : (googleSearchGrounded ? 'google_search_grounding' : 'gemini_general_fallback'),
       confidence: effectiveConfidence,
-      live_search_used: liveSearchUsed,
-      notice: noticeFor({ sources, authority, ruling }),
+      live_search_used: liveSearchUsed || googleSearchGrounded,
+      powered_by: poweredBy,
+      notice: noticeFor({ sources: displaySources, authority, ruling }),
       category: resolvedCategory,
       authority: authority || null,
       transparency,

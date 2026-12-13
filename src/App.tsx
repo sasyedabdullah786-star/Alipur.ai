@@ -46,6 +46,15 @@ function Router() {
   useTheme(); useMotionPref() // apply saved preferences on every route
   useEffect(() => {
     document.documentElement.dataset.tier = detectTier()
+    const origin = /\.run\.app$/i.test(window.location.hostname) ? 'https://alipur.ai.studio' : window.location.origin
+    const canonicalUrl = `${origin}${path === '/' ? '/' : path}`
+    let link = document.querySelector('link[rel="canonical"]') as HTMLLinkElement | null
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = 'canonical'
+      document.head.appendChild(link)
+    }
+    link.href = canonicalUrl
   }, [path])
   useEffect(() => { restoreScroll(hash) }, [path]) // eslint-disable-line react-hooks/exhaustive-deps
   const Page = resolve(path)
