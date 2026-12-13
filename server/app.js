@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { AppError } from './lib/errors.js'
 import { logger, recordError } from './lib/logger.js'
 import { buildCsp, inlineScriptHashes, requestId, securityHeaders } from './lib/security.js'
+import { renderPage, requireSiteAccess } from './lib/siteAccess.js'
 import { healthRouter } from './routes/health.js'
 import { chatRouter } from './routes/chat.js'
 import { knowledgeRouter } from './routes/knowledge.js'
@@ -48,7 +49,7 @@ export function createApp({ distDir = path.resolve(here, '../dist') } = {}) {
   app.use('/api', express.json({ limit: '512kb' }))
 
   app.use('/api/health', healthRouter)
-  app.use('/api/chat', chatRouter)
+  app.use('/api/chat', requireSiteAccess, chatRouter)
   app.use('/api/feedback', feedbackRouter)
   app.use('/api/knowledge', knowledgeRouter)
   app.use('/api/admin', adminRouter)
@@ -116,9 +117,13 @@ export function createApp({ distDir = path.resolve(here, '../dist') } = {}) {
   if (hasBuild) {
     app.use('/assets', express.static(path.join(distDir, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }))
     app.use(express.static(distDir, { index: false, maxAge: '1h' }))
-    app.get('*', (_req, res) => {
-      res.setHeader('Cache-Control', 'no-cache')
-      res.sendFile(path.join(distDir, 'index.html'))
+    app.get('*', async (req, res, next) => {
+      try {
+        res.setHeader('Cache-Control', 'no-cache')
+        res.type('html').send(await renderPage(indexHtml, req.path, resolveSiteOrigin(req)))
+      } catch (error) {
+        next(error)
+      }
     })
   }
 

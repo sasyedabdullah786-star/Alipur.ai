@@ -4,6 +4,8 @@ import { PageLayout } from '../components/PageLayout'
 import { HeroScene, HeroSky, useHeroMotion } from '../components/hero/HeroScene'
 import { BooksIllustration, BrainIllustration, DomesIllustration, MapIllustration } from '../components/hero/Illustrations'
 import { assets, links } from '../lib/brand'
+import { useT } from '../lib/i18n'
+import { useLanguagePref } from '../lib/prefs'
 import { detectTier, type Tier } from '../lib/perf'
 import { Link, navigate } from '../lib/router'
 
@@ -52,8 +54,10 @@ export default function HomePage() {
   const root = useRef<HTMLElement>(null)
   const [tier, setTier] = useState<Tier>(() => detectTier())
   const [q, setQ] = useState('')
+  const t = useT()
+  const { language } = useLanguagePref()
   useHeroMotion(root, tier)
-  const slow = useCallback(() => setTier((t) => (t === 'full' ? 'lite' : t)), [])
+  const slow = useCallback(() => setTier((v) => (v === 'full' ? 'lite' : v)), [])
   const submit = (e: FormEvent) => { e.preventDefault(); navigate(q.trim() ? askUrl(q.trim().slice(0, 2500)) : '/chat') }
 
   return (
@@ -62,24 +66,24 @@ export default function HomePage() {
         <HeroSky tier={tier} />
         <div className="hero-grid">
           <div className="hero-copy">
-            <p className="hero-badge glass-pill"><span className="dot" aria-hidden="true" />Your Trusted AI Assistant in Alipur</p>
-            <h1><span className="h-name">Alipur <em>AI</em></span><span className="h-tag">Ask. Learn. Explore.</span></h1>
-            <p className="hero-lede">Your intelligent companion for Alipur, Islamic knowledge, Marja resources, and beyond — with verified sources.</p>
+            <p className="hero-badge glass-pill"><span className="dot" aria-hidden="true" />{t('Your Trusted AI Assistant in Alipur')}</p>
+            <h1><span className="h-name">Alipur <em>AI</em></span><span className="h-tag">{t('Ask. Learn. Explore.')}</span></h1>
+            <p className="hero-lede">{t('Your intelligent companion for Alipur, Islamic knowledge, Marja resources, and beyond — with verified sources.')}</p>
             <form className="hero-ask glass-pill" onSubmit={submit} role="search" aria-label="Ask Alipur AI">
               <Icon name="sparkles" size={22} className="ask-spark" />
-              <label className="sr-only" htmlFor="hero-q">Ask anything</label>
-              <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask anything..." maxLength={2500} autoComplete="off" enterKeyHint="send" dir="auto" />
+              <label className="sr-only" htmlFor="hero-q">{t('Ask anything...')}</label>
+              <input id="hero-q" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Ask anything...')} maxLength={2500} autoComplete="off" enterKeyHint="send" dir="auto" />
               <button className="ask-send" aria-label="Ask"><Icon name="arrowRight" size={22} /></button>
             </form>
             <ul className="shortcuts" aria-label="Start with a topic">
               {shortcuts.map(([icon, label, prompt]) => (
-                <li key={label}><Link to={askUrl(prompt)} className="shortcut glass-pill"><Icon name={icon} size={16} />{label}</Link></li>
+                <li key={label}><Link to={askUrl(t(prompt))} className="shortcut glass-pill"><Icon name={icon} size={16} />{t(label)}</Link></li>
               ))}
             </ul>
           </div>
           <HeroScene tier={tier} onSlow={slow} />
         </div>
-        <a className="scroll-cue" href="#story" aria-label="Scroll to explore"><span className="mouse" aria-hidden="true" />Scroll to explore<Icon name="chevronDown" size={16} /></a>
+        <a className="scroll-cue" href="#story" aria-label={t('Scroll to explore')}><span className="mouse" aria-hidden="true" />{t('Scroll to explore')}<Icon name="chevronDown" size={16} /></a>
       </section>
 
       <section className="strip-wrap" id="story" aria-labelledby="strip-h">
@@ -107,18 +111,18 @@ export default function HomePage() {
       <section className="features" aria-labelledby="feat-h">
         <div className="container-wide features-grid">
           <div className="features-intro reveal">
-            <p className="eyebrow eyebrow-gold eyebrow-line">Powerful Features</p>
-            <h2 id="feat-h">Knowledge at<br />Your <em>Fingertips</em></h2>
-            <p>Get accurate, reliable and easy-to-understand information across multiple domains.</p>
-            <Link to="/knowledge" className="btn btn-outline-gold">Explore Features <Icon name="arrowRight" size={16} /></Link>
+            <p className="eyebrow eyebrow-gold eyebrow-line">{t('Powerful Features')}</p>
+            <h2 id="feat-h">{language === 'en' ? <>Knowledge at<br />Your <em>Fingertips</em></> : t('Knowledge at your fingertips')}</h2>
+            <p>{t('Get accurate, reliable and easy-to-understand information across multiple domains.')}</p>
+            <Link to="/knowledge" className="btn btn-outline-gold">{t('Explore Features')} <Icon name="arrowRight" size={16} /></Link>
           </div>
           <ul className="kcards">
             {cards.map((c, i) => (
               <li key={c.title} className="reveal" style={{ '--d': `${i * 90}ms` } as React.CSSProperties}>
-                <Tilt to={askUrl(c.prompt)}>
+                <Tilt to={askUrl(t(c.prompt))}>
                   <div className="kart">{c.art}</div>
-                  <h3>{c.title}</h3>
-                  <p>{c.text}</p>
+                  <h3>{t(c.title)}</h3>
+                  <p>{t(c.text)}</p>
                   <span className="kgo" aria-hidden="true"><Icon name="arrowRight" size={16} /></span>
                   <span className="sr-only">Ask about this topic</span>
                 </Tilt>
@@ -130,16 +134,16 @@ export default function HomePage() {
 
       <section className="section how" aria-labelledby="how-h">
         <div className="container-wide">
-          <div className="section-head reveal"><p className="eyebrow eyebrow-gold">How it works</p><h2 id="how-h">Answers that show their work.</h2><p>Four steps behind every answer — and one plain rule: if it cannot be verified, Alipur AI says so.</p></div>
+          <div className="section-head reveal"><p className="eyebrow eyebrow-gold">{t('How it works')}</p><h2 id="how-h">{t('Answers that show their work.')}</h2><p>Four steps behind every answer — and one plain rule: if it cannot be verified, Alipur AI says so.</p></div>
           <ol className="checks">
-            {checks.map(([t, d], i) => <li key={t} className="check reveal" style={{ '--d': `${i * 80}ms` } as React.CSSProperties}><h3>{t}</h3><p>{d}</p></li>)}
+            {checks.map(([title, d], i) => <li key={title} className="check reveal" style={{ '--d': `${i * 80}ms` } as React.CSSProperties}><h3>{t(title)}</h3><p>{d}</p></li>)}
           </ol>
         </div>
       </section>
 
       <div className="container-wide">
         <ul className="trust glass-pill reveal" aria-label="Product qualities">
-          {trust.map(([icon, t, d]) => <li key={t}><Icon name={icon} size={20} /><span><b>{t}</b><small>{d}</small></span></li>)}
+          {trust.map(([icon, title, d]) => <li key={title}><Icon name={icon} size={20} /><span><b>{title}</b><small>{d}</small></span></li>)}
         </ul>
       </div>
     </PageLayout>
