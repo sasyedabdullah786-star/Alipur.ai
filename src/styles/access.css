@@ -1,0 +1,7 @@
+.access-screen { position: fixed; inset: 0; z-index: 1000; overflow-y: auto; display: grid; padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom)); background: #F3F6FC; }
+:root[data-theme='dark'] .access-screen { background: #050B18; }
+.access-box { margin: auto; width: 100%; max-width: 340px; display: grid; gap: 12px; justify-items: center; text-align: center; }
+.access-box p { margin: 0; }
+.header-profile { display: inline-grid; place-items: center; }
+@media (max-width: 900px) { .site-header .header-profile { display: none; } }
+html[lang='ur'] :is(h1, h2, h3, p, small) { unicode-bidi: plaintext; }

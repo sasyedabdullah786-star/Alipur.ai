@@ -1,0 +1,73 @@
+import { useLanguagePref, type Language } from './prefs'
+
+// [English, Kannada, Urdu, Roman Urdu]. Have native speakers review before launch.
+const rows: string[][] = [
+  ['Home', 'ಮುಖಪುಟ', 'ہوم', 'Home'],
+  ['About', 'ಪರಿಚಯ', 'تعارف', 'Taaruf'],
+  ['Knowledge', 'ಜ್ಞಾನ', 'معلومات', 'Maloomat'],
+  ['Sources', 'ಮೂಲಗಳು', 'ماخذ', 'Mawakhiz'],
+  ['Contact', 'ಸಂಪರ್ಕ', 'رابطہ', 'Rabta'],
+  ['Help & FAQ', 'ಸಹಾಯ', 'مدد', 'Madad'],
+  ['Privacy', 'ಗೌಪ್ಯತೆ', 'رازداری', 'Raazdari'],
+  ['My profile', 'ನನ್ನ ಪ್ರೊಫೈಲ್', 'میری پروفائل', 'Meri profile'],
+  ['Account', 'ಖಾತೆ', 'اکاؤنٹ', 'Account'],
+  ['Sign In', 'ಸೈನ್ ಇನ್', 'سائن ان', 'Sign in'],
+  ['Sign out', 'ಸೈನ್ ಔಟ್', 'سائن آؤٹ', 'Sign out'],
+  ['Ask a question', 'ಪ್ರಶ್ನೆ ಕೇಳಿ', 'سوال پوچھیں', 'Sawal poochiye'],
+  ['Make it yours.', 'ನಿಮ್ಮಂತೆ ಹೊಂದಿಸಿ.', 'اپنی پسند کے مطابق بنائیں۔', 'Apni pasand ke mutabiq banayein.'],
+  ['Language', 'ಭಾಷೆ', 'زبان', 'Zubaan'],
+  ['Appearance', 'ತೋರಿಕೆ', 'ظاہری شکل', 'Theme'],
+  ['Match my device', 'ಸಾಧನದಂತೆ', 'ڈیوائس کے مطابق', 'Device ke mutabiq'],
+  ['Light', 'ಬೆಳಕು', 'روشن', 'Light'],
+  ['Dark', 'ಕತ್ತಲೆ', 'تاریک', 'Dark'],
+  ['Motion', 'ಚಲನೆ', 'حرکت', 'Motion'],
+  ['Automatic (follows your device)', 'ಸ್ವಯಂಚಾಲಿತ', 'خودکار', 'Automatic'],
+  ['Reduced — no scroll animation', 'ಕಡಿಮೆ ಚಲನೆ', 'کم حرکت', 'Kam motion'],
+  ['Conversations on this device', 'ಈ ಸಾಧನದ ಸಂಭಾಷಣೆಗಳು', 'اس ڈیوائس پر گفتگو', 'Is device par guftagu'],
+  ['saved. They never leave this device.', 'ಉಳಿಸಲಾಗಿದೆ. ಅವು ಈ ಸಾಧನದಲ್ಲೇ ಇರುತ್ತವೆ.', 'محفوظ ہیں۔ یہ اسی ڈیوائس پر رہتی ہیں۔', 'mehfooz hain. Yeh isi device par rehti hain.'],
+  ['Delete all', 'ಎಲ್ಲ ಅಳಿಸಿ', 'سب حذف کریں', 'Sab delete karein'],
+  ['Cancel', 'ರದ್ದುಮಾಡಿ', 'منسوخ کریں', 'Cancel'],
+  ['Clear history…', 'ಇತಿಹಾಸ ಅಳಿಸಿ…', 'ہسٹری صاف کریں…', 'History saaf karein…'],
+  ['Your Trusted AI Assistant in Alipur', 'ಅಲೀಪುರದ ನಿಮ್ಮ ವಿಶ್ವಾಸಾರ್ಹ AI ಸಹಾಯಕ', 'علی پور میں آپ کا قابلِ اعتماد اے آئی معاون', 'Alipur mein aap ka bharosemand AI madadgaar'],
+  ['Ask. Learn. Explore.', 'ಕೇಳಿ. ಕಲಿಯಿರಿ. ಅನ್ವೇಷಿಸಿ.', 'پوچھیں۔ سیکھیں۔ دریافت کریں۔', 'Poochiye. Seekhiye. Khojiye.'],
+  ['Your intelligent companion for Alipur, Islamic knowledge, Marja resources, and beyond — with verified sources.', 'ಅಲೀಪುರ, ಇಸ್ಲಾಮಿಕ್ ಜ್ಞಾನ, ಮರ್ಜಾ ಮಾಹಿತಿ ಮತ್ತು ಹೆಚ್ಚಿನವುಗಳಿಗೆ ನಿಮ್ಮ ಸಂಗಾತಿ — ಪರಿಶೀಲಿಸಿದ ಮೂಲಗಳೊಂದಿಗೆ.', 'علی پور، اسلامی علوم، مراجع کی معلومات اور مزید کے لیے آپ کا ساتھی — تصدیق شدہ ماخذ کے ساتھ۔', 'Alipur, Islami ilm, Marja maloomat aur bahut kuch ke liye aap ka saathi — tasdeeq-shuda mawakhiz ke sath.'],
+  ['Ask anything...', 'ಏನನ್ನಾದರೂ ಕೇಳಿ...', 'کچھ بھی پوچھیں...', 'Kuch bhi poochiye...'],
+  ['About Alipur', 'ಅಲೀಪುರದ ಬಗ್ಗೆ', 'علی پور کے بارے میں', 'Alipur ke baare mein'],
+  ['Marja Information', 'ಮರ್ಜಾ ಮಾಹಿತಿ', 'مرجع کی معلومات', 'Marja maloomat'],
+  ['Iranian Institutions', 'ಇರಾನಿನ ಸಂಸ್ಥೆಗಳು', 'ایرانی ادارے', 'Irani idaare'],
+  ['General Knowledge', 'ಸಾಮಾನ್ಯ ಜ್ಞಾನ', 'عمومی معلومات', 'Aam maloomat'],
+  ['Alipur Information', 'ಅಲೀಪುರ ಮಾಹಿತಿ', 'علی پور کی معلومات', 'Alipur maloomat'],
+  ['History, places, and local resources.', 'ಇತಿಹಾಸ, ಸ್ಥಳಗಳು ಮತ್ತು ಸ್ಥಳೀಯ ಸಂಪನ್ಮೂಲಗಳು.', 'تاریخ، مقامات اور مقامی وسائل۔', 'Tareekh, jagahein aur maqami wasail.'],
+  ['Islamic Knowledge', 'ಇಸ್ಲಾಮಿಕ್ ಜ್ಞಾನ', 'اسلامی معلومات', 'Islami maloomat'],
+  ['Twelver Shia Islam and Marja Guidance.', 'ಇಸ್ನಾ ಅಶರಿ ಶಿಯಾ ಇಸ್ಲಾಂ ಮತ್ತು ಮರ್ಜಾ ಮಾರ್ಗದರ್ಶನ.', 'اثنا عشری شیعہ اسلام اور مراجع کی رہنمائی۔', 'Asna Ashari Shia Islam aur Marja rehnumai.'],
+  ['Iranian Resources', 'ಇರಾನಿನ ಸಂಪನ್ಮೂಲಗಳು', 'ایرانی وسائل', 'Irani wasail'],
+  ['Institutions and Research.', 'ಸಂಸ್ಥೆಗಳು ಮತ್ತು ಸಂಶೋಧನೆ.', 'ادارے اور تحقیق۔', 'Idaare aur tehqeeq.'],
+  ['Answers for everyday questions.', 'ದೈನಂದಿನ ಪ್ರಶ್ನೆಗಳಿಗೆ ಉತ್ತರಗಳು.', 'روزمرہ سوالات کے جواب۔', 'Rozmarra sawalon ke jawab.'],
+  ['Tell me about Alipur', 'ಅಲೀಪುರದ ಬಗ್ಗೆ ತಿಳಿಸಿ', 'علی پور کے بارے میں بتائیں', 'Alipur ke baare mein bataiye'],
+  ['What is the meaning of Ashura?', 'ಆಶೂರಾ ಎಂದರೇನು?', 'عاشورا کا کیا مطلب ہے؟', 'Ashura ka kya matlab hai?'],
+  ['Which Marja sources can you answer from?', 'ನೀವು ಯಾವ ಮರ್ಜಾ ಮೂಲಗಳಿಂದ ಉತ್ತರಿಸಬಲ್ಲಿರಿ?', 'آپ کن مراجع کے ماخذ سے جواب دے سکتے ہیں؟', 'Aap kin Marja mawakhiz se jawab de sakte hain?'],
+  ['Tell me about Iranian institutions and seminaries', 'ಇರಾನಿನ ಸಂಸ್ಥೆಗಳು ಮತ್ತು ಧಾರ್ಮಿಕ ವಿದ್ಯಾಲಯಗಳ ಬಗ್ಗೆ ತಿಳಿಸಿ', 'ایرانی اداروں اور حوزوں کے بارے میں بتائیں', 'Irani idaaron aur hauzon ke baare mein bataiye'],
+  ['What is the Qom seminary?', 'ಕೋಮ್ ಧಾರ್ಮಿಕ ವಿದ್ಯಾಲಯ ಎಂದರೇನು?', 'حوزہ علمیہ قم کیا ہے؟', 'Hauza Ilmiya Qom kya hai?'],
+  ['Explain how to read a bank passbook', 'ಬ್ಯಾಂಕ್ ಪಾಸ್‌ಬುಕ್ ಓದುವುದು ಹೇಗೆ ಎಂದು ವಿವರಿಸಿ', 'بینک پاس بک پڑھنا سمجھائیں', 'Bank passbook parhna samjhaiye'],
+  ['Powerful Features', 'ವೈಶಿಷ್ಟ್ಯಗಳು', 'خصوصیات', 'Khususiyaat'],
+  ['Knowledge at your fingertips', 'ಜ್ಞಾನ ನಿಮ್ಮ ಬೆರಳ ತುದಿಯಲ್ಲಿ', 'معلومات آپ کی انگلیوں پر', 'Maloomat aap ki ungliyon par'],
+  ['Get accurate, reliable and easy-to-understand information across multiple domains.', 'ಹಲವು ವಿಷಯಗಳಲ್ಲಿ ನಿಖರ ಮತ್ತು ಸುಲಭ ಮಾಹಿತಿ ಪಡೆಯಿರಿ.', 'کئی موضوعات پر درست اور آسان معلومات حاصل کریں۔', 'Kai mauzuaat par durust aur aasaan maloomat paiye.'],
+  ['Explore Features', 'ವೈಶಿಷ್ಟ್ಯಗಳನ್ನು ನೋಡಿ', 'خصوصیات دیکھیں', 'Features dekhiye'],
+  ['How it works', 'ಇದು ಹೇಗೆ ಕೆಲಸ ಮಾಡುತ್ತದೆ', 'یہ کیسے کام کرتا ہے', 'Yeh kaise kaam karta hai'],
+  ['Answers that show their work.', 'ಆಧಾರ ತೋರಿಸುವ ಉತ್ತರಗಳು.', 'اپنی بنیاد دکھانے والے جواب۔', 'Apni bunyaad dikhane wale jawab.'],
+  ['You ask', 'ನೀವು ಕೇಳಿ', 'آپ پوچھیں', 'Aap poochiye'],
+  ['Approved sources only', 'ಅನುಮೋದಿತ ಮೂಲಗಳು ಮಾತ್ರ', 'صرف منظور شدہ ماخذ', 'Sirf manzoor-shuda mawakhiz'],
+  ['Answer with citations', 'ಉಲ್ಲೇಖಗಳೊಂದಿಗೆ ಉತ್ತರ', 'حوالوں کے ساتھ جواب', 'Hawalon ke sath jawab'],
+  ['Honest when unsure', 'ಖಚಿತವಿಲ್ಲದಿದ್ದರೆ ಪ್ರಾಮಾಣಿಕ', 'شک ہو تو صاف بات', 'Shak ho to saaf baat'],
+  ['Scroll to explore', 'ಕೆಳಗೆ ಸ್ಕ್ರೋಲ್ ಮಾಡಿ', 'مزید دیکھنے کے لیے اسکرول کریں', 'Scroll karke dekhiye'],
+  ['Coming soon', 'ಶೀಘ್ರದಲ್ಲೇ ಬರಲಿದೆ', 'جلد آ رہا ہے', 'Jald aa raha hai'],
+  ['Alipur AI is in private testing. If you have an invite link, open it to continue.', 'ಅಲೀಪುರ್ AI ಖಾಸಗಿ ಪರೀಕ್ಷೆಯಲ್ಲಿದೆ. ಆಹ್ವಾನ ಲಿಂಕ್ ಇದ್ದರೆ ಅದನ್ನು ತೆರೆಯಿರಿ.', 'علی پور اے آئی ابھی آزمائشی مرحلے میں ہے۔ دعوتی لنک ہے تو اسے کھولیں۔', 'Alipur AI abhi testing mein hai. Invite link hai to use kholiye.'],
+]
+
+const column: Record<Language, number> = { en: 0, kn: 1, ur: 2, 'roman-ur': 3 }
+const table = new Map(rows.map((r) => [r[0], r]))
+
+export function useT() {
+  const { language } = useLanguagePref()
+  return (text: string) => table.get(text)?.[column[language]] ?? text
+}
