@@ -3,6 +3,7 @@ import { AuthProvider } from './lib/AuthContext'
 import { ErrorBoundary } from './components/ErrorBoundary'
 import { useLocation, restoreScroll } from './lib/router'
 import { useMotionPref, useTheme } from './lib/prefs'
+import { detectTier } from './lib/perf'
 import { Ambient } from './components/Ambient'
 
 type Page = LazyExoticComponent<ComponentType>
@@ -43,6 +44,9 @@ function Loading() {
 function Router() {
   const { path, hash } = useLocation()
   useTheme(); useMotionPref() // apply saved preferences on every route
+  useEffect(() => {
+    document.documentElement.dataset.tier = detectTier()
+  }, [path])
   useEffect(() => { restoreScroll(hash) }, [path]) // eslint-disable-line react-hooks/exhaustive-deps
   const Page = resolve(path)
   return <Suspense fallback={<Loading />}><Page /></Suspense>

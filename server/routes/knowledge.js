@@ -1,131 +1,318 @@
 import { Router } from 'express'
-import { isNotteConfigured, NOTTE_FUNCTIONS, runNotteFunction } from '../services/notte.js'
 import { requireAdmin, requireAuth } from '../middleware/requireAuth.js'
-import { ingestPayload, listPendingReview, retrieveApproved, updateReviewStatus, invalidateKnowledgeCache } from '../services/knowledgeStore.js'
+import {
+  invalidateKnowledgeCache,
+  listPendingReview,
+  loadLibrarySnapshot,
+  retrieveApproved,
+  updateReviewStatus,
+} from '../services/knowledgeStore.js'
+import {
+  CANDIDATE_SOURCES,
+  archiveSource,
+  buildSourceRecord,
+  createSource,
+  deleteSource,
+  getDocumentWithChunks,
+  getSource,
+  getSourceHistory,
+  listDocuments,
+  listIngestionJobs,
+  listSources,
+  registerCandidateSource,
+  summarizeSourcesIntelligence,
+  updateSource,
+  verifySource,
+  verifySourceRecord,
+} from '../services/sourceRegistry.js'
+import { ingestTarget, previewTarget, reprocessDocument } from '../services/ingestionService.js'
 import { audit } from '../services/audit.js'
 import { AppError, asyncHandler } from '../lib/errors.js'
 import { createRateLimiter } from '../lib/rateLimit.js'
-import { AUTHORITIES, bool, httpsUrl, int, oneOf, str } from '../lib/validate.js'
+import {
+  AUTHORITIES,
+  CATEGORIES,
+  SAFE_ID,
+  SOURCE_TYPES,
+  bool,
+  httpsUrl,
+  int,
+  oneOf,
+  str,
+} from '../lib/validate.js'
 
 export const knowledgeRouter = Router()
 
 const byUser = (req) => req.user?.uid || req.ip
-const researchLimit = createRateLimiter({ windowMs: 60_000, max: 30, key: byUser, message: 'Too many research requests. Please wait a minute.', code: 'RATE_LIMITED' })
+const previewLimit = createRateLimiter({ windowMs: 60_000, max: 30, key: byUser, message: 'Too many preview requests. Please wait a minute.', code: 'RATE_LIMITED' })
 const ingestLimit = createRateLimiter({ windowMs: 60_000, max: 10, key: byUser, message: 'Too many imports. Please wait a minute.', code: 'RATE_LIMITED' })
 const retrieveLimit = createRateLimiter({ windowMs: 60_000, max: 30, message: 'Too many searches. Please wait a minute.', code: 'RATE_LIMITED' })
 
-// SECURITY: every route that spends a paid third-party key (Notte) or changes content is admin-only.
-// (In earlier phases these research endpoints were callable by anyone.)
 const adminOnly = [requireAuth, requireAdmin]
 
 knowledgeRouter.get('/status', ...adminOnly, (_req, res) => {
   res.json({
-    configured: isNotteConfigured(),
-    provider: 'Notte managed functions',
-    functions: Object.keys(NOTTE_FUNCTIONS),
-    note: 'A configured connection means the server has a key; it does not guarantee every upstream source is available.',
+    configured: true,
+    provider: 'Alipur AI Independent Ingestion Engine',
+    engines: ['safeFetch', 'htmlExtractor', 'feedDiscovery', 'pdfExtractor', 'chunker'],
+    categories: CATEGORIES,
+    source_types: SOURCE_TYPES,
+    note: 'Uses independent SSRF-safe fetching and extraction. Imported items remain pending until human approval.',
   })
 })
 
-async function execute(res, key, variables) {
-  try {
-    return res.json(await runNotteFunction(NOTTE_FUNCTIONS[key], variables))
-  } catch (error) {
-    const status = Number.isInteger(error.status) ? error.status : 502
-    return res.status(status).json({ error: error.message || 'The research service could not complete the request.', code: error.code || 'KNOWLEDGE_REQUEST_FAILED' })
+knowledgeRouter.get('/admin/check', ...adminOnly, (req, res) => {
+  res.json({ success: true, role: 'knowledge_admin', uid: req.user.uid, email: req.user.email || null })
+})
+
+/* ── Source Registry ── */
+
+knowledgeRouter.get('/sources/candidates', ...adminOnly, (_req, res) => {
+  res.json({ count: CANDIDATE_SOURCES.length, candidates: CANDIDATE_SOURCES })
+})
+
+knowledgeRouter.get('/sources/intelligence', ...adminOnly, asyncHandler(async (_req, res) => {
+  const { sources, documents, chunks, jobs } = await loadLibrarySnapshot()
+  res.json({ success: true, ...summarizeSourcesIntelligence({ sources, documents, chunks, jobs }) })
+}))
+
+knowledgeRouter.get('/sources', ...adminOnly, asyncHandler(async (req, res) => {
+  const category = oneOf(str(req.query?.category, { max: 60 }), CATEGORIES, null)
+  const verificationStatus = str(req.query?.verification_status, { max: 40 }) || null
+  const includeArchived = req.query?.includeArchived === 'true'
+  const items = await listSources({ category, verification_status: verificationStatus, includeArchived })
+  res.json({ count: items.length, items, candidates: CANDIDATE_SOURCES })
+}))
+
+knowledgeRouter.post('/sources', ...adminOnly, asyncHandler(async (req, res) => {
+  if (req.body?.prepare_only === true) {
+    const candidateId = str(req.body?.candidate_id, { max: 128 })
+    const input = candidateId
+      ? CANDIDATE_SOURCES.find((c) => c.source_id === candidateId)
+      : req.body
+    if (!input) throw new AppError('Candidate source preset not found.', { status: 404, code: 'CANDIDATE_NOT_FOUND' })
+    const source = buildSourceRecord(input)
+    return res.json({ success: true, prepared: true, source })
   }
-}
-const research = (handler) => [...adminOnly, researchLimit, handler]
 
-knowledgeRouter.post('/alipur/search', ...research((req, res) => {
-  const query = str(req.body?.query, { max: 240 })
-  if (!query) return res.status(400).json({ error: 'Enter what you want to search for.' })
-  return execute(res, 'search', {
-    query, kind: oneOf(req.body?.kind, ['any', 'post', 'page', 'events'], 'any'), page: int(req.body?.page, 1, 1, 1000), page_size: int(req.body?.page_size, 5, 1, 20),
-    include_content: bool(req.body?.include_content, true), max_chars: int(req.body?.max_chars, 2000, 200, 12000),
-  })
-}))
-knowledgeRouter.post('/alipur/page', ...research((req, res) => {
-  const url = httpsUrl(req.body?.url || 'https://alipur.info/about-alipur-karnataka/')
-  if (!url) return res.status(400).json({ error: 'Only public HTTPS source URLs are accepted.' })
-  return execute(res, 'page', { url, max_chars: int(req.body?.max_chars, 3000, 200, 12000) })
-}))
-knowledgeRouter.post('/alipur/sitemap', ...research((req, res) => {
-  const source = httpsUrl(req.body?.source_url || 'https://alipur.info/')
-  if (!source) return res.status(400).json({ error: 'Only public HTTPS source URLs are accepted.' })
-  const sitemap = req.body?.sitemap_url ? httpsUrl(req.body.sitemap_url) : null
-  return execute(res, 'sitemap', {
-    source_url: source, ...(sitemap ? { sitemap_url: sitemap } : {}), follow_indexes: bool(req.body?.follow_indexes, true), offset: int(req.body?.offset, 0, 0, 100000),
-    limit: int(req.body?.limit, 100, 1, 500), max_sitemaps: int(req.body?.max_sitemaps, 8, 1, 12),
-  })
-}))
-knowledgeRouter.post('/youtube/channels', ...research((req, res) => execute(res, 'youtubeChannels', {
-  channel: str(req.body?.channel, { max: 180, fallback: 'both' }), query: str(req.body?.query, { max: 180 }), offset: int(req.body?.offset, 0, 0, 100000), limit: int(req.body?.limit, 20, 1, 50),
-})))
-knowledgeRouter.post('/youtube/video', ...research((req, res) => {
-  const video = str(req.body?.video, { max: 1000 })
-  if (!video) return res.status(400).json({ error: 'Provide a public YouTube video ID or URL.' })
-  return execute(res, 'youtubeVideo', { video, max_chars: int(req.body?.max_chars, 3000, 200, 12000) })
-}))
-knowledgeRouter.post('/islamic/search', ...research((req, res) => {
-  const query = str(req.body?.query, { max: 240 })
-  if (!query) return res.status(400).json({ error: 'Enter a topic or search phrase.' })
-  return execute(res, 'islamicResources', {
-    query, source: oneOf(req.body?.source, ['all', 'alislam', 'sistani', 'wikishia', 'shiaresearch', 'shirazi', 'khamenei', 'leader', 'makarem', 'wahid'], 'all'),
-    page: int(req.body?.page, 1, 1, 1000), page_size: int(req.body?.page_size, 10, 1, 25), include_content: bool(req.body?.include_content, false), max_chars: int(req.body?.max_chars, 2000, 200, 4000),
-  })
-}))
-knowledgeRouter.post('/marja/resources', ...research((req, res) => execute(res, 'marjaResources', {
-  authority: oneOf(req.body?.authority, AUTHORITIES, 'sistani'),
-  resource_type: oneOf(req.body?.resource_type, ['all', 'rulings', 'qa', 'publications', 'announcements', 'lectures', 'social'], 'all'),
-  query: str(req.body?.query, { max: 180 }), offset: int(req.body?.offset, 0, 0, 100000), limit: int(req.body?.limit, 20, 1, 100), max_chars: int(req.body?.max_chars, 2000, 200, 4000),
-})))
-knowledgeRouter.post('/verify', ...research((req, res) => {
-  const source = str(req.body?.source, { max: 80, fallback: 'alipur' })
-  if (!['alipur', 'sistani', 'shirazi', 'khamenei', 'makarem', 'wahid', 'iran', 'marjas'].includes(source)) return res.status(400).json({ error: 'Unsupported source category.' })
-  const candidate = req.body?.candidate_url ? httpsUrl(req.body.candidate_url) : null
-  return execute(res, 'verify', { source, ...(candidate ? { candidate_url: candidate } : {}), max_chars: int(req.body?.max_chars, 2000, 200, 4000) })
-}))
-knowledgeRouter.post('/pdf/extract', ...research((req, res) => {
-  const url = httpsUrl(req.body?.url || 'https://alipur.info/wp-content/uploads/2024/11/Makhsoosi-2024-Complete-Programmes.pdf')
-  if (!url) return res.status(400).json({ error: 'Only public HTTPS PDF URLs are accepted.' })
-  return execute(res, 'pdf', { url, page_start: int(req.body?.page_start, 1, 1, 100000), max_pages: int(req.body?.max_pages, 2, 1, 10), max_chars_per_page: int(req.body?.max_chars_per_page, 3000, 200, 12000) })
+  const candidateId = str(req.body?.candidate_id, { max: 128 })
+  const source = candidateId ? await registerCandidateSource(candidateId) : await createSource(req.body || {})
+  await audit({ actor: req.user.uid, action: 'source_create', target: source.source_id, detail: { domain: source.domain, category: source.category } })
+  res.status(201).json({ success: true, source })
 }))
 
-/* ── Reviewed ingestion and retrieval ── */
-knowledgeRouter.get('/admin/check', ...adminOnly, (req, res) => res.json({ success: true, role: 'knowledge_admin', uid: req.user.uid, email: req.user.email || null }))
+knowledgeRouter.patch('/sources/:id', ...adminOnly, asyncHandler(async (req, res) => {
+  const sourceId = req.params.id
+  if (!SAFE_ID.test(sourceId)) throw new AppError('Invalid source_id.', { status: 400, code: 'INVALID_SOURCE_ID' })
+  if (req.body?.prepare_only === true) {
+    const existing = req.body?.existing && typeof req.body.existing === 'object' ? req.body.existing : null
+    if (!existing) throw new AppError('Existing source payload is required for prepare_only.', { status: 400, code: 'MISSING_EXISTING' })
+    const source = buildSourceRecord(req.body?.patch || req.body, { existing: { ...existing, source_id: sourceId } })
+    return res.json({ success: true, prepared: true, source })
+  }
+  const source = await updateSource(sourceId, req.body || {})
+  await audit({ actor: req.user.uid, action: 'source_update', target: sourceId, detail: { enabled: source.enabled, verification_status: source.verification_status } })
+  res.json({ success: true, source })
+}))
 
-const CATEGORY_BY_SOURCE = {
-  'alipur-search': 'alipur', 'alipur-page': 'alipur', 'islamic-search': 'islamic_reference', 'marja-resources': 'marja',
-  'youtube-channels': 'community_media', 'youtube-video': 'community_media', pdf: 'document',
+knowledgeRouter.post('/sources/:id/verify', ...adminOnly, asyncHandler(async (req, res) => {
+  const sourceId = req.params.id
+  if (!SAFE_ID.test(sourceId)) throw new AppError('Invalid source_id.', { status: 400, code: 'INVALID_SOURCE_ID' })
+  if (req.body?.prepare_only === true) {
+    const existing = req.body?.existing && typeof req.body.existing === 'object' ? req.body.existing : null
+    if (!existing) throw new AppError('Existing source payload is required for prepare_only verification.', { status: 400, code: 'MISSING_EXISTING' })
+    const source = verifySourceRecord({ ...existing, source_id: sourceId }, req.body, req.user.uid)
+    return res.json({ success: true, prepared: true, source })
+  }
+  const source = await verifySource(sourceId, req.body || {}, req.user.uid)
+  await audit({
+    actor: req.user.uid,
+    action: `source_verify_${source.verification_status}`,
+    target: sourceId,
+    detail: { trust_tier: source.trust_tier, rights_restriction: source.rights_restriction || 'none' },
+  })
+  res.json({ success: true, source })
+}))
+
+knowledgeRouter.post('/sources/:id/archive', ...adminOnly, asyncHandler(async (req, res) => {
+  const source = await archiveSource(req.params.id)
+  await audit({ actor: req.user.uid, action: 'source_archive', target: source.source_id })
+  res.json({ success: true, source })
+}))
+
+knowledgeRouter.delete('/sources/:id', ...adminOnly, asyncHandler(async (req, res) => {
+  const result = await deleteSource(req.params.id, { force: req.query?.force === 'true' })
+  await audit({ actor: req.user.uid, action: 'source_delete', target: req.params.id })
+  res.json({ success: true, ...result })
+}))
+
+knowledgeRouter.get('/sources/:id/history', ...adminOnly, asyncHandler(async (req, res) => {
+  const history = await getSourceHistory(req.params.id)
+  res.json({ success: true, ...history })
+}))
+
+knowledgeRouter.post('/sources/:id/ingest', ...adminOnly, ingestLimit, asyncHandler(async (req, res) => {
+  const sourceId = req.params.id
+  if (!SAFE_ID.test(sourceId)) throw new AppError('Invalid source_id.', { status: 400, code: 'INVALID_SOURCE_ID' })
+  const prepareOnly = req.body?.prepare_only === true
+  const source = prepareOnly && req.body?.source && typeof req.body.source === 'object'
+    ? buildSourceRecord(req.body.source, { existing: { ...req.body.source, source_id: sourceId } })
+    : await getSource(sourceId)
+
+  if (source.verification_status === 'archived' || source.verification_status === 'rejected') {
+    throw new AppError('Archived or rejected sources cannot be ingested.', { status: 400, code: 'SOURCE_DISABLED' })
+  }
+  const isTest = bool(req.body?.test_ingest, false)
+  if (!source.enabled && !isTest) {
+    throw new AppError('Enable this source or trigger a bounded test ingest first.', { status: 400, code: 'SOURCE_NOT_ENABLED' })
+  }
+
+  const maxPages = isTest
+    ? int(req.body?.max_pages, 2, 1, 5)
+    : int(req.body?.max_pages, source.crawl_policy?.max_pages ?? 10, 1, 20)
+
+  const result = await ingestTarget({
+    source,
+    url: req.body?.url ? httpsUrl(req.body.url) : source.base_url,
+    source_type: req.body?.source_type || source.source_type,
+    category: source.category,
+    authority: source.authority,
+    trigger: isTest ? 'test_ingest' : 'manual_source_ingest',
+    actor_uid: req.user.uid,
+    max_pages: maxPages,
+    prepare_only: prepareOnly,
+  })
+
+  if (!prepareOnly) {
+    await audit({
+      actor: req.user.uid,
+      action: isTest ? 'source_test_ingest' : 'source_ingest',
+      target: source.source_id,
+      detail: {
+        run_mode: isTest ? 'test_ingest' : 'full_ingest',
+        urls_discovered: result.job?.urls_discovered || 0,
+        urls_fetched: result.job?.urls_fetched || 0,
+        documents_created: result.ingestion?.documents_created || 0,
+        chunks_written: result.ingestion?.chunks_written || 0,
+        status: result.job?.status,
+      },
+    })
+  }
+  res.json(result)
+}))
+
+/* ── Documents & Jobs ── */
+
+knowledgeRouter.get('/jobs', ...adminOnly, asyncHandler(async (req, res) => {
+  const sourceId = SAFE_ID.test(String(req.query?.source_id || '')) ? String(req.query.source_id) : null
+  const jobs = await listIngestionJobs({ source_id: sourceId, limit: int(Number(req.query?.limit), 40, 1, 100) })
+  res.json({ count: jobs.length, jobs })
+}))
+
+knowledgeRouter.get('/documents', ...adminOnly, asyncHandler(async (req, res) => {
+  const sourceId = SAFE_ID.test(String(req.query?.source_id || '')) ? String(req.query.source_id) : null
+  const reviewStatus = str(req.query?.review_status, { max: 40 }) || null
+  const documents = await listDocuments({ source_id: sourceId, review_status: reviewStatus, limit: int(Number(req.query?.limit), 60, 1, 150) })
+  res.json({ count: documents.length, documents })
+}))
+
+knowledgeRouter.get('/documents/:id', ...adminOnly, asyncHandler(async (req, res) => {
+  const data = await getDocumentWithChunks(req.params.id)
+  res.json({ success: true, ...data })
+}))
+
+knowledgeRouter.post('/documents/:id/reprocess', ...adminOnly, ingestLimit, asyncHandler(async (req, res) => {
+  const docId = req.params.id
+  if (!SAFE_ID.test(docId)) throw new AppError('Invalid document_id.', { status: 400, code: 'INVALID_DOCUMENT_ID' })
+  const prepareOnly = req.body?.prepare_only === true
+  const documentRecord = prepareOnly && req.body?.document && typeof req.body.document === 'object' ? req.body.document : null
+  const result = await reprocessDocument({
+    documentId: docId,
+    documentRecord,
+    actor_uid: req.user.uid,
+    prepare_only: prepareOnly,
+  })
+  if (!prepareOnly) {
+    await audit({ actor: req.user.uid, action: 'document_reprocess', target: docId, detail: { chunks_written: result.ingestion?.chunks_written || 0 } })
+  }
+  res.json(result)
+}))
+
+/* ── Independent Extraction Preview & Ad-Hoc Ingest ── */
+
+knowledgeRouter.post('/preview', ...adminOnly, previewLimit, asyncHandler(async (req, res) => {
+  const sourceType = oneOf(str(req.body?.source_type, { max: 40 }), SOURCE_TYPES, 'website')
+  const rawInput = str(req.body?.url || req.body?.video || req.body?.channel, { max: 1200 })
+  if (!rawInput) throw new AppError('Provide a public HTTPS URL (or YouTube video/channel link) to preview.', { status: 400, code: 'URL_REQUIRED' })
+  const category = oneOf(str(req.body?.category, { max: 60 }), CATEGORIES, 'general')
+  const authority = str(req.body?.authority, { max: 80 }).toLowerCase() || null
+  const preview = await previewTarget({
+    url: rawInput,
+    source_type: sourceType,
+    category,
+    authority,
+    max_pages: int(req.body?.max_pages, 2, 1, 5),
+    raw_input: rawInput,
+  })
+  res.json(preview)
+}))
+
+const LEGACY_TYPE_MAP = {
+  'alipur-page': { source_type: 'website', category: 'alipur' },
+  'marja-resources': { source_type: 'website', category: 'marja' },
+  'youtube-channels': { source_type: 'youtube_channel', category: 'general' },
+  'youtube-video': { source_type: 'youtube_video', category: 'general' },
 }
 
 knowledgeRouter.post('/ingest', ...adminOnly, ingestLimit, asyncHandler(async (req, res) => {
-  const sourceType = str(req.body?.source_type, { max: 40 })
-  if (!CATEGORY_BY_SOURCE[sourceType]) throw new AppError('Choose a supported source_type.', { status: 400, code: 'INVALID_SOURCE_TYPE' })
-  const authority = str(req.body?.authority, { max: 80 }).toLowerCase()
-  if (sourceType === 'marja-resources' && !AUTHORITIES.includes(authority)) throw new AppError('Choose one supported Marja authority. Marja sources are ingested separately.', { status: 400, code: 'AUTHORITY_REQUIRED' })
+  const rawType = str(req.body?.source_type, { max: 40 })
+  const mapped = LEGACY_TYPE_MAP[rawType]
+  const sourceType = mapped ? mapped.source_type : oneOf(rawType, SOURCE_TYPES, null)
+  if (!sourceType) {
+    throw new AppError(`Choose a supported source_type: ${SOURCE_TYPES.join(', ')}.`, { status: 400, code: 'INVALID_SOURCE_TYPE' })
+  }
 
-  let key, variables
-  const pageSize = (fallback, max) => int(req.body?.page_size, fallback, 1, max)
-  if (sourceType === 'alipur-search') { key = 'search'; variables = { query: str(req.body?.query, { max: 240, fallback: 'Alipur' }), kind: 'any', page: 1, page_size: pageSize(5, 10), include_content: true, max_chars: 4000 } }
-  else if (sourceType === 'alipur-page') { key = 'page'; variables = { url: httpsUrl(req.body?.url || 'https://alipur.info/about-alipur-karnataka/'), max_chars: 6000 } }
-  else if (sourceType === 'islamic-search') { key = 'islamicResources'; variables = { query: str(req.body?.query, { max: 240 }), source: str(req.body?.source, { max: 40, fallback: 'all' }), page: 1, page_size: pageSize(8, 15), include_content: true, max_chars: 3000 } }
-  else if (sourceType === 'marja-resources') { key = 'marjaResources'; variables = { authority, resource_type: str(req.body?.resource_type, { max: 40, fallback: 'all' }), offset: 0, limit: pageSize(20, 50), max_chars: 3000 } }
-  else if (sourceType === 'youtube-channels') { key = 'youtubeChannels'; variables = { channel: str(req.body?.channel, { max: 180, fallback: 'both' }), query: str(req.body?.query, { max: 180 }), offset: 0, limit: pageSize(20, 40) } }
-  else if (sourceType === 'youtube-video') { key = 'youtubeVideo'; variables = { video: str(req.body?.video, { max: 1000 }), max_chars: 5000 } }
-  else { key = 'pdf'; variables = { url: httpsUrl(req.body?.url), page_start: int(req.body?.page_start, 1, 1, 100000), max_pages: int(req.body?.max_pages, 2, 1, 5), max_chars_per_page: 5000 } }
+  const category = oneOf(str(req.body?.category, { max: 60 }), CATEGORIES, mapped?.category || 'general')
+  const authority = str(req.body?.authority, { max: 80 }).toLowerCase() || null
+  if (category === 'marja' && (!authority || !AUTHORITIES.includes(authority))) {
+    throw new AppError('Choose one supported Marja authority. Marja sources are ingested separately.', { status: 400, code: 'AUTHORITY_REQUIRED' })
+  }
 
-  if ((sourceType === 'alipur-search' || sourceType === 'islamic-search') && !variables.query) throw new AppError('A search query is required.', { status: 400, code: 'QUERY_REQUIRED' })
-  if (sourceType === 'youtube-video' && !variables.video) throw new AppError('A public YouTube video ID or URL is required.', { status: 400, code: 'VIDEO_REQUIRED' })
-  if ((sourceType === 'pdf' || sourceType === 'alipur-page') && !variables.url) throw new AppError('A public HTTPS URL is required.', { status: 400, code: 'URL_REQUIRED' })
+  const rawInput = str(req.body?.url || req.body?.video || req.body?.channel, { max: 1200 })
+  if (!rawInput) throw new AppError('A public HTTPS URL (or YouTube video/channel URL) is required.', { status: 400, code: 'URL_REQUIRED' })
+  if (!['youtube_video'].includes(sourceType) && !httpsUrl(rawInput)) {
+    throw new AppError('Only public HTTPS source URLs are accepted.', { status: 400, code: 'INVALID_URL' })
+  }
 
-  const result = await runNotteFunction(NOTTE_FUNCTIONS[key], variables)
-  if (result?.success === false) return res.status(502).json({ error: 'The source returned an unsuccessful result; nothing was imported.', source_result: result })
-  const stored = await ingestPayload(result, { category: CATEGORY_BY_SOURCE[sourceType], authority: authority || null })
-  await audit({ actor: req.user.uid, action: 'ingest', target: sourceType, detail: { chunks_written: stored.chunks_written, skipped: stored.chunks_skipped_existing } })
-  return res.json({ success: true, source_type: sourceType, source_result_success: result?.success ?? null, ingestion: stored, note: 'Every imported chunk is pending review and excluded from normal retrieval until approved.' })
+  const prepareOnly = req.body?.prepare_only === true
+  const result = await ingestTarget({
+    url: rawInput,
+    raw_input: rawInput,
+    source_type: sourceType,
+    category,
+    authority,
+    trigger: 'manual_import',
+    actor_uid: req.user.uid,
+    max_pages: int(req.body?.max_pages, 10, 1, 20),
+    prepare_only: prepareOnly,
+  })
+
+  if (!prepareOnly) {
+    await audit({
+      actor: req.user.uid,
+      action: 'ingest',
+      target: sourceType,
+      detail: {
+        chunks_written: result.ingestion?.chunks_written || 0,
+        skipped: result.ingestion?.chunks_skipped_existing || 0,
+        documents_created: result.ingestion?.documents_created || 0,
+      },
+    })
+  }
+  res.json(result)
 }))
+
+/* ── Reviewed retrieval ── */
 
 knowledgeRouter.get('/review/pending', ...adminOnly, asyncHandler(async (req, res) => {
   const items = await listPendingReview(int(req.query?.limit, 30, 1, 100))
@@ -138,7 +325,7 @@ knowledgeRouter.patch('/review/:id', ...adminOnly, asyncHandler(async (req, res)
   res.json({ success: true, ...result })
 }))
 
-knowledgeRouter.post('/cache/clear', ...adminOnly, (req, res) => { invalidateKnowledgeCache(); res.json({ success: true }) })
+knowledgeRouter.post('/cache/clear', ...adminOnly, (_req, res) => { invalidateKnowledgeCache(); res.json({ success: true }) })
 
 knowledgeRouter.post('/retrieve', requireAuth, retrieveLimit, asyncHandler(async (req, res) => {
   const query = str(req.body?.query, { max: 1000 })

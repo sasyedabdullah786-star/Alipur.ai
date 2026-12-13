@@ -94,3 +94,22 @@
 .send-stop { background: var(--navy-800); color: #fff; }
 .chip { background: var(--glass-bg); -webkit-backdrop-filter: blur(var(--blur)); backdrop-filter: blur(var(--blur)); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi), 0 0 0 1px var(--glass-edge); }
 .chat-empty h1 { background: linear-gradient(90deg, var(--text), var(--accent)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+
+.msg-badges { display: flex; flex-wrap: wrap; gap: 6px; }
+.msg-tag { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--r-pill); font-size: 0.7813rem; font-weight: 600; background: var(--accent-soft); color: var(--accent); }
+.msg-tools { align-items: center; flex-wrap: wrap; gap: 6px; }
+.fb-row { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.fb-btn { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 10px; border-radius: var(--r-pill); font-size: 0.8125rem; font-weight: 500; color: var(--muted); background: transparent; transition: background var(--t-ui), color var(--t-ui), transform var(--t-press) var(--ease-out); }
+.fb-btn:hover, .fb-btn.is-open { background: var(--surface-2); color: var(--text); }
+.fb-btn:active { transform: scale(0.97); }
+.fb-done { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 8px; font-size: 0.8125rem; color: var(--muted); }
+.fb-form { width: 100%; max-width: 520px; display: grid; gap: 10px; padding: 12px 14px; border-radius: var(--r-md); background: var(--glass-bg); box-shadow: var(--glass-shadow), 0 0 0 1px var(--glass-edge); }
+.fb-title { font-size: 0.875rem; }
+.fb-reasons { display: flex; flex-wrap: wrap; gap: 6px; }
+.fb-chip { min-height: 40px; padding: 0 12px; border-radius: var(--r-pill); font-size: 0.8125rem; font-weight: 500; background: var(--surface-2); color: var(--text-2); box-shadow: inset 0 0 0 1px var(--line); }
+.fb-chip.is-on { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1.5px var(--blue-600); font-weight: 600; }
+.fb-input { width: 100%; min-height: 42px; padding: 8px 12px; border-radius: var(--r-md); font: inherit; font-size: 16px; background: var(--surface); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); }
+.fb-input:focus-visible { outline: none; box-shadow: inset 0 0 0 2px var(--blue-600); }
+.fb-err { color: var(--danger); font-size: 0.8125rem; }
+.fb-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+

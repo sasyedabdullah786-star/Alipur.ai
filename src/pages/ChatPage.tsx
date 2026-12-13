@@ -2,16 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { Brand } from '../components/Brand'
 import { Icon } from '../components/Icon'
 import { ThemeButton } from '../components/SiteHeader'
-import { chatSuggestions, ui } from '../lib/content'
+import { ui, chatSuggestions, type FeedbackReasonKey } from '../lib/content'
 import { Link, navigate, setTitle, useLocation } from '../lib/router'
 import { marjas } from '../lib/brand'
 import { chatStore, newId, titleFrom, useChats, type Chat, type Message } from '../lib/chatStore'
 import { Markdown } from '../lib/markdown'
 import { readMotionPref, useLanguagePref, type Language } from '../lib/prefs'
-import { ApiError, sendMessage, type Citation } from '../services/api'
+import { ApiError, sendMessage, submitFeedback, type Citation } from '../services/api'
 
 const LANGS: Array<[Language, string]> = [['en', 'English'], ['kn', 'ಕನ್ನಡ'], ['ur', 'اردو'], ['roman-ur', 'Roman Urdu']]
 const MAX_LEN = 2500
+const REASON_KEYS: FeedbackReasonKey[] = ['incorrect_information', 'missing_information', 'wrong_language', 'citation_problem']
 
 function useOnline() {
   const [online, setOnline] = useState(() => navigator.onLine)
@@ -24,24 +25,49 @@ function useOnline() {
 }
 
 /** Progressive reveal of an answer that has already fully arrived (the API returns whole answers, not a token stream). */
-function useReveal(text: string, enabled: boolean) {
-  const [shown, setShown] = useState(enabled ? 0 : text.length)
+function useReveal(text: string | undefined, enabled: boolean) {
+  const safe = typeof text === 'string' ? text : ''
+  const [shown, setShown] = useState(enabled ? 0 : safe.length)
   useEffect(() => {
-    if (!enabled || shown >= text.length) return
-    const step = Math.max(2, Math.ceil(text.length / 90))
-    const id = window.setTimeout(() => setShown((n) => Math.min(text.length, n + step)), 16)
+    if (!enabled || shown >= safe.length) return
+    const step = Math.max(2, Math.ceil(safe.length / 90))
+    const id = window.setTimeout(() => setShown((n) => Math.min(safe.length, n + step)), 16)
     return () => window.clearTimeout(id)
-  }, [enabled, shown, text])
-  return { visible: text.slice(0, shown), done: shown >= text.length, skip: () => setShown(text.length) }
+  }, [enabled, shown, safe])
+  return { visible: safe.slice(0, shown), done: shown >= safe.length, skip: () => setShown(safe.length) }
 }
 
-function SourceCard({ source, active }: { source: Citation; active: boolean }) {
+function formatSourceDate(raw?: string | null) {
+  if (!raw) return null
+  const ms = Date.parse(raw)
+  if (!Number.isFinite(ms)) return null
+  return new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+}
+
+function SourceCard({ source, active, strings }: { source: Citation; active: boolean; strings: (typeof ui)['en'] }) {
+  const no = String(source?.id ?? '').replace(/^S/i, '')
+  const trustLabel = source.trust_tier === 'official'
+    ? strings.officialSource
+    : source.live
+      ? strings.liveSource
+      : strings.reviewedSource
+  const dateStr = formatSourceDate(source.published_at)
+  const meta = [
+    source.publisher,
+    trustLabel,
+    source.category.replace(/_/g, ' '),
+    source.authority ? `Marja: ${source.authority}` : null,
+    source.section_heading ? `Section: ${source.section_heading}` : null,
+    source.page_number != null ? `Page ${source.page_number}` : null,
+    dateStr ? `${strings.updatedLabel}: ${dateStr}` : null,
+    source.machine_translated && source.original_language ? `${strings.translatedSource} ${source.original_language}` : null,
+  ].filter(Boolean).join(' · ')
   return (
     <li className={`src${active ? ' is-active' : ''}`} id={`src-${source.id}`}>
-      <span className="src-no">{source.id.slice(1)}</span>
+      <span className="src-no">{no}</span>
       <div className="src-body">
         <b>{source.title}</b>
-        <small>{[source.publisher, source.category.replace(/_/g, ' '), source.authority ? `Marja: ${source.authority}` : null].filter(Boolean).join(' · ')}</small>
+        <small>{meta}</small>
         {source.excerpt && <blockquote dir="auto">{source.excerpt}</blockquote>}
         {source.url && <a className="text-link" href={source.url} target="_blank" rel="noopener noreferrer">Open source <Icon name="arrowUpRight" size={14} /></a>}
       </div>
@@ -49,20 +75,76 @@ function SourceCard({ source, active }: { source: Citation; active: boolean }) {
   )
 }
 
-function Bubble({ message, strings, animate, onPick, onRetry, canRetry }: {
-  message: Message; strings: (typeof ui)['en']; animate: boolean; onPick: (text: string) => void; onRetry: () => void; canRetry: boolean
+function prefersReducedMotion() {
+  return readMotionPref() === 'reduced' || (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+}
+
+function Bubble({ message, prevQuestion, language, strings, animate, onPick, onRetry, canRetry, onFeedbackSaved }: {
+  message: Message
+  prevQuestion?: string
+  language: Language
+  strings: (typeof ui)['en']
+  animate: boolean
+  onPick: (text: string) => void
+  onRetry: () => void
+  canRetry: boolean
+  onFeedbackSaved: (msgId: string, rating: 'helpful' | 'not_helpful') => void
 }) {
   const [active, setActive] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
   const [open, setOpen] = useState(false)
+  const [fbOpen, setFbOpen] = useState(false)
+  const [fbReason, setFbReason] = useState<FeedbackReasonKey>('incorrect_information')
+  const [fbComment, setFbComment] = useState('')
+  const [fbHp, setFbHp] = useState('')
+  const [fbBusy, setFbBusy] = useState(false)
+  const [fbError, setFbError] = useState('')
   const isUser = message.role === 'user'
   const reveal = useReveal(message.text, animate && !isUser && !message.error)
   const sources = message.sources || []
+  const tr = message.transparency
+  const marjaName = tr?.marja_isolated || message.authority
 
   if (isUser) return <div className="msg msg-user"><div className="bubble" dir="auto">{message.text}</div></div>
 
-  const cite = (id: string) => { setActive(id); setOpen(true); requestAnimationFrame(() => document.getElementById(`src-${id}`)?.scrollIntoView({ block: 'nearest', behavior: readMotionPref() === 'reduced' ? 'auto' : 'smooth' })) }
+  const cite = (id: string) => { setActive(id); setOpen(true); requestAnimationFrame(() => document.getElementById(`src-${id}`)?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' })) }
   const copy = async () => { try { await navigator.clipboard.writeText(message.text); setCopied(true); setTimeout(() => setCopied(false), 1600) } catch { /* clipboard unavailable */ } }
+
+  const sendFeedback = async (rating: 'helpful' | 'not_helpful', reason?: FeedbackReasonKey) => {
+    if (fbBusy || message.feedbackGiven) return
+    setFbBusy(true)
+    setFbError('')
+    try {
+      await submitFeedback({
+        rating,
+        reason: rating === 'helpful' ? 'helpful' : (reason || fbReason),
+        comment: rating === 'not_helpful' ? fbComment.trim().slice(0, 350) : undefined,
+        question: prevQuestion?.slice(0, 220),
+        answer_excerpt: message.text.slice(0, 220),
+        language,
+        detected_language: tr?.detected_input_language || null,
+        category: message.category || 'general',
+        authority: marjaName || null,
+        confidence: tr?.confidence || message.confidence || 'none',
+        evidence_level: tr?.evidence_level || null,
+        source_refs: sources.slice(0, 5).map((s) => ({
+          source_id: s.source_id || s.id,
+          source_name: s.publisher || s.title,
+          document_id: s.document_id || null,
+          title: s.title,
+          publisher: s.publisher,
+        })),
+        ...(fbHp ? { website: fbHp } : {}),
+      } as Parameters<typeof submitFeedback>[0])
+      onFeedbackSaved(message.id, rating)
+      setFbOpen(false)
+      setFbComment('')
+    } catch (error) {
+      setFbError(error instanceof ApiError ? error.message : 'Feedback could not be submitted right now.')
+    } finally {
+      setFbBusy(false)
+    }
+  }
 
   return (
     <div className={`msg msg-ai${message.error ? ' is-error' : ''}`}>
@@ -82,19 +164,92 @@ function Bubble({ message, strings, animate, onPick, onRetry, canRetry }: {
                 {marjas.map((m) => <button key={m.id} type="button" className="chip" onClick={() => onPick(m.name)}>{m.name}</button>)}
               </div>
             )}
+            {marjaName && (
+              <div className="msg-badges">
+                <span className="msg-tag">{strings.marjaLabel}: {marjaName}</span>
+              </div>
+            )}
             {message.notice === 'not_a_fatwa' && <p className="msg-note"><Icon name="info" size={15} /><span>{strings.notFatwa}</span></p>}
-            {message.kind === 'answer' && !message.notice && sources.length === 0 && <p className="msg-note"><Icon name="info" size={15} /><span>{strings.general}</span></p>}
+            {tr?.evidence_level === 'insufficient_evidence' && (
+              <p className="msg-note"><Icon name="info" size={15} /><span>{strings.insufficientEvidence}</span></p>
+            )}
+            {tr?.evidence_level === 'limited_evidence' && (
+              <p className="msg-note"><Icon name="info" size={15} /><span>{strings.limitedEvidence}</span></p>
+            )}
+            {tr?.official_translation_warning ? (
+              <p className="msg-note"><Icon name="info" size={15} /><span>{strings.marjaTranslationWarning}</span></p>
+            ) : tr?.machine_translated_answer ? (
+              <p className="msg-note"><Icon name="info" size={15} /><span>{strings.machineTranslated}</span></p>
+            ) : null}
+            {message.kind === 'answer' && !message.notice && sources.length === 0 && tr?.evidence_level !== 'insufficient_evidence' && (
+              <p className="msg-note"><Icon name="info" size={15} /><span>{strings.general}</span></p>
+            )}
             {sources.length > 0 && (
               <div className="srcs">
                 <button type="button" className="srcs-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
                   <Icon name="book" size={16} /> {strings.sources} ({sources.length}) <Icon name="chevronDown" size={16} />
                 </button>
-                {open && <ol className="src-list">{sources.map((s) => <SourceCard key={s.id} source={s} active={active === s.id} />)}</ol>}
+                {open && <ol className="src-list">{sources.map((s) => <SourceCard key={s.id} source={s} active={active === s.id} strings={strings} />)}</ol>}
               </div>
             )}
             <div className="msg-tools">
               <button type="button" className="icon-btn icon-btn-sm" onClick={copy} aria-label={copied ? 'Copied' : 'Copy answer'}><Icon name={copied ? 'check' : 'copy'} size={16} /></button>
+              {message.kind !== 'clarification' && (
+                message.feedbackGiven ? (
+                  <span className="fb-done"><Icon name="check" size={14} /> {strings.feedbackThanks}</span>
+                ) : (
+                  <div className="fb-row">
+                    <button type="button" className="fb-btn" disabled={fbBusy} aria-label={strings.helpful} onClick={() => void sendFeedback('helpful')}>
+                      <Icon name="thumbsUp" size={15} /> <span>{strings.helpful}</span>
+                    </button>
+                    <button type="button" className={`fb-btn${fbOpen ? ' is-open' : ''}`} disabled={fbBusy} aria-expanded={fbOpen} aria-label={strings.notHelpful} onClick={() => { setFbOpen((v) => !v); setFbError('') }}>
+                      <Icon name="thumbsDown" size={15} /> <span>{strings.notHelpful}</span>
+                    </button>
+                  </div>
+                )
+              )}
             </div>
+            {fbOpen && !message.feedbackGiven && (
+              <form className="fb-form" onSubmit={(e) => { e.preventDefault(); void sendFeedback('not_helpful', fbReason) }}>
+                <b className="fb-title">{strings.feedbackTitle}</b>
+                <div className="fb-reasons" role="radiogroup" aria-label={strings.feedbackTitle}>
+                  {REASON_KEYS.map((rk) => (
+                    <button
+                      key={rk}
+                      type="button"
+                      className={`fb-chip${fbReason === rk ? ' is-on' : ''}`}
+                      onClick={() => setFbReason(rk)}
+                    >
+                      {strings.reasons[rk]}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  tabIndex={-1}
+                  autoComplete="off"
+                  className="sr-only"
+                  aria-hidden="true"
+                  value={fbHp}
+                  onChange={(e) => setFbHp(e.target.value)}
+                />
+                <input
+                  type="text"
+                  className="fb-input"
+                  dir="auto"
+                  maxLength={350}
+                  value={fbComment}
+                  onChange={(e) => setFbComment(e.target.value)}
+                  placeholder={strings.feedbackPlaceholder}
+                  aria-label={strings.feedbackPlaceholder}
+                />
+                {fbError && <small className="fb-err" role="alert">{fbError}</small>}
+                <div className="fb-actions">
+                  <button type="submit" className="btn btn-primary btn-sm" disabled={fbBusy}>{strings.sendFeedback}</button>
+                  <button type="button" className="btn btn-sm" disabled={fbBusy} onClick={() => setFbOpen(false)}>{strings.cancel}</button>
+                </div>
+              </form>
+            )}
           </>
         )}
         {message.error && canRetry && <button type="button" className="btn btn-sm" onClick={onRetry}><Icon name="refresh" size={16} /> {strings.retry}</button>}
@@ -161,7 +316,25 @@ export default function ChatPage() {
     abort.current = controller
     try {
       const reply = await sendMessage({ message, language, history }, controller.signal)
-      const aiMsg: Message = { id: newId(), role: 'assistant', text: reply.answer, sources: reply.sources, notice: reply.notice, kind: reply.kind, at: Date.now() }
+      const rawAnswer = typeof reply?.answer === 'string' ? reply.answer.trim() : ''
+      const answerText = rawAnswer || (
+        reply?.sources?.length
+          ? `Here are the approved sources related to "${message}":\n\n${reply.sources.slice(0, 2).map((s, idx) => `- **${s.title}** [S${idx + 1}]`).join('\n')}`
+          : "I couldn't find a detailed answer for that query yet. Could you clarify what specific detail you would like to know?"
+      )
+      const aiMsg: Message = {
+        id: newId(),
+        role: 'assistant',
+        text: answerText,
+        sources: reply.sources || [],
+        notice: reply.notice,
+        kind: reply.kind,
+        confidence: reply.confidence,
+        category: reply.category,
+        authority: reply.authority,
+        transparency: reply.transparency,
+        at: Date.now(),
+      }
       setFreshId(aiMsg.id)
       commit({ ...withUser, updated: Date.now(), messages: [...withUser.messages, aiMsg] })
     } catch (error) {
@@ -176,6 +349,12 @@ export default function ChatPage() {
       abort.current = null
     }
   }, [busy, commit, language])
+
+  const markFeedbackSaved = useCallback((msgId: string, rating: 'helpful' | 'not_helpful') => {
+    const cur = chatRef.current
+    const updatedMessages = cur.messages.map((m) => (m.id === msgId ? { ...m, feedbackGiven: rating } : m))
+    commit({ ...cur, messages: updatedMessages })
+  }, [commit])
 
   // `?message=` from the home page: send once, then clean the URL so a refresh does not resend.
   const consumed = useRef(false)
@@ -256,6 +435,7 @@ export default function ChatPage() {
               <div className="chat-empty">
                 <h1>{strings.emptyTitle}</h1>
                 <p>{strings.emptyText}</p>
+                <p className="hint" dir="auto">{strings.guideText}</p>
                 <div className="suggest">
                   {suggestions.map((s) => <button key={s} type="button" className="chip" dir="auto" onClick={() => void ask(s)}>{s}</button>)}
                 </div>
@@ -263,10 +443,17 @@ export default function ChatPage() {
               </div>
             ) : (
               <div className="thread">
-                {chat.messages.map((m, i) => (
-                  <Bubble key={m.id} message={m} strings={strings} animate={m.id === freshId && i === lastIndex && readMotionPref() !== 'reduced'}
-                    onPick={(t) => void ask(t)} onRetry={retry} canRetry={i === lastIndex && !busy} />
-                ))}
+                {chat.messages.map((m, i) => {
+                  const prevUser = m.role === 'assistant'
+                    ? [...chat.messages.slice(0, i)].reverse().find((x) => x.role === 'user')?.text
+                    : undefined
+                  return (
+                    <Bubble key={m.id} message={m} prevQuestion={prevUser} language={language} strings={strings}
+                      animate={m.id === freshId && i === lastIndex && !prefersReducedMotion()}
+                      onPick={(t) => void ask(t)} onRetry={retry} canRetry={i === lastIndex && !busy}
+                      onFeedbackSaved={markFeedbackSaved} />
+                  )
+                })}
                 {busy && (
                   <div className="msg msg-ai" aria-live="polite">
                     <div className="msg-mark" aria-hidden="true"><Icon name="sparkles" size={16} /></div>

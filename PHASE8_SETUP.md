@@ -4,13 +4,13 @@
 
 ```env
 FIREBASE_PROJECT_ID=your-firebase-project-id
-NOTTE_API_KEY=
 ALIPUR_ADMIN_UIDS=your-firebase-auth-uid
 ```
 
 Provide Firebase Admin Application Default Credentials through the hosting
 platform's server identity. Do not upload a service-account private key into the
-browser or commit it to the repository. `NOTTE_API_KEY` must remain server-side.
+browser or commit it to the repository. Ingestion now runs through the independent
+SSRF-safe backend engine without external Notte keys.
 
 ## Firestore
 

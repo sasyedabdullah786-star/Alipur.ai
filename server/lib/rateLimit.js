@@ -25,9 +25,10 @@ export function createRateLimiter({ windowMs = 60_000, max = 30, message = 'Too 
       hits.set(id, entry)
     }
     entry.count += 1
-    res.setHeader('RateLimit-Limit', String(max))
-    res.setHeader('RateLimit-Remaining', String(Math.max(0, max - entry.count)))
-    if (entry.count > max) {
+    const limit = typeof max === 'function' ? max() : max
+    res.setHeader('RateLimit-Limit', String(limit))
+    res.setHeader('RateLimit-Remaining', String(Math.max(0, limit - entry.count)))
+    if (entry.count > limit) {
       const retry = Math.max(1, Math.ceil((entry.start + windowMs - t) / 1000))
       res.setHeader('Retry-After', String(retry))
       return res.status(429).json({ error: message, code, retry_after: retry })

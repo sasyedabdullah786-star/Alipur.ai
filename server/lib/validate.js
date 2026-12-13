@@ -1,8 +1,27 @@
 /** Small, dependency-free input validators. Every value from req.body / req.query goes through one of these. */
 
+export const CATEGORIES = Object.freeze([
+  'alipur',
+  'islamic_reference',
+  'marja',
+  'iranian_institution',
+  'academic_research',
+  'general',
+])
+export const LEGACY_CATEGORIES = Object.freeze([...CATEGORIES, 'community_media', 'document'])
 export const AUTHORITIES = Object.freeze(['sistani', 'shirazi', 'khamenei', 'makarem', 'wahid'])
-export const LANGUAGES = Object.freeze(['en', 'kn', 'ur', 'roman-ur'])
+export const LANGUAGES = Object.freeze(['en', 'kn', 'ur', 'roman-ur', 'ar', 'fa'])
+export const SOURCE_TYPES = Object.freeze(['website', 'sitemap', 'rss', 'pdf', 'youtube_channel', 'youtube_video'])
+export const TRUST_TIERS = Object.freeze(['candidate', 'reviewed', 'official', 'archived'])
+export const VERIFICATION_STATUSES = Object.freeze(['unverified', 'verified', 'rejected', 'archived'])
+export const RIGHTS_BASES = Object.freeze(['public_domain', 'license_allows_rag', 'written_permission', 'user_owned_content'])
+export const REVIEW_STATUSES = Object.freeze(['pending', 'approved', 'rejected', 'archived'])
+export const QUALITY_STATUSES = Object.freeze(['Good', 'Needs Review', 'Warning', 'Failed'])
+export const TRANSLATION_LANGUAGES = Object.freeze(['en', 'kn', 'ur', 'roman-ur'])
+export const TRANSLATION_REVIEW_STATUSES = Object.freeze(['needs_review', 'approved', 'rejected'])
+export const RIGHTS_RESTRICTION_LEVELS = Object.freeze(['none', 'conditional', 'restricted'])
 export const DOC_ID = /^[a-f0-9]{64}$/
+export const SAFE_ID = /^[a-zA-Z0-9_-]{1,128}$/
 
 export function str(value, { max = 300, fallback = '' } = {}) {
   if (typeof value !== 'string') return fallback
@@ -10,6 +29,7 @@ export function str(value, { max = 300, fallback = '' } = {}) {
   return cleaned ? cleaned.slice(0, max) : fallback
 }
 export function int(value, fallback, min, max) {
+  if (value === null || value === undefined || value === '') return fallback
   const n = Number(value)
   return Number.isInteger(n) ? Math.min(max, Math.max(min, n)) : fallback
 }

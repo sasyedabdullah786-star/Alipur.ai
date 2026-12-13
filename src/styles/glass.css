@@ -59,3 +59,13 @@
 .theme-anim, .theme-anim *, .theme-anim *::before, .theme-anim *::after {
   transition: background-color 360ms ease, color 360ms ease, border-color 360ms ease, box-shadow 360ms ease, fill 360ms ease, stroke 360ms ease, opacity 360ms ease !important;
 }
+
+/* Non-visual mobile/low-end device GPU optimization for lite & static tiers */
+:root[data-tier='lite'] .ambient i,
+:root[data-tier='static'] .ambient i {
+  filter: blur(44px);
+  will-change: auto;
+}
+:root[data-tier='lite'] {
+  --blur: 10px;
+}

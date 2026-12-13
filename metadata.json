@@ -1,5 +1,8 @@
 {
   "name": "Alipur AI",
   "description": "Alipur AI is a community assistant for Alipur, Karnataka: local knowledge, Shia Islamic learning and general answers, with the sources shown.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

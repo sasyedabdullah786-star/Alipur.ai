@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { store } from './prefs'
-import type { Citation } from '../services/api'
+import type { AnswerTransparency, Citation } from '../services/api'
 
 /** Conversations live only on this device (localStorage). Nothing here is sent anywhere except the questions you ask. */
 export type Message = {
@@ -10,6 +10,11 @@ export type Message = {
   sources?: Citation[]
   notice?: 'not_a_fatwa' | null
   kind?: 'answer' | 'clarification'
+  confidence?: 'high' | 'medium' | 'low' | 'none'
+  category?: string
+  authority?: string | null
+  transparency?: AnswerTransparency
+  feedbackGiven?: 'helpful' | 'not_helpful'
   error?: boolean
   at: number
 }
@@ -26,7 +31,17 @@ function load(): Chat[] {
   try {
     const raw = JSON.parse(store.get(KEY) || '[]')
     if (!Array.isArray(raw)) return []
-    return raw.filter((c) => c && typeof c.id === 'string' && Array.isArray(c.messages)).slice(0, MAX_CHATS)
+    return raw
+      .filter((c) => c && typeof c.id === 'string' && Array.isArray(c.messages))
+      .map((c) => ({
+        ...c,
+        title: typeof c.title === 'string' ? c.title : '',
+        updated: typeof c.updated === 'number' ? c.updated : Date.now(),
+        messages: c.messages
+          .filter((m: unknown): m is Message => Boolean(m && typeof m === 'object' && typeof (m as Message).id === 'string'))
+          .map((m: Message) => ({ ...m, text: typeof m.text === 'string' ? m.text : '' })),
+      }))
+      .slice(0, MAX_CHATS)
   } catch { return [] }
 }
 

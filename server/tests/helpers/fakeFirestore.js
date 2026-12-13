@@ -18,6 +18,7 @@ export function createFakeDb() {
     async get() { const d = col(name).get(id); return { id, exists: d !== undefined, data: () => (d ? structuredClone(d) : undefined) } },
     async update(u) { if (!col(name).has(id)) throw new Error('NOT_FOUND'); apply(col(name).get(id), u) },
     async set(d) { col(name).set(id, apply({}, d)) },
+    async delete() { col(name).delete(id) },
     __name: name,
   })
   const query = (name, filters = [], max = Infinity) => ({

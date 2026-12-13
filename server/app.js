@@ -10,6 +10,8 @@ import { chatRouter } from './routes/chat.js'
 import { knowledgeRouter } from './routes/knowledge.js'
 import { adminRouter } from './routes/admin.js'
 import { publicRouter } from './routes/public.js'
+import { feedbackRouter } from './routes/feedback.js'
+import { recordApiSample } from './services/resourceMonitor.js'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 
@@ -27,19 +29,27 @@ export function createApp({ distDir = path.resolve(here, '../dist') } = {}) {
   app.use(requestId)
   app.use(securityHeaders({ csp }))
   app.use((req, res, next) => {
-    if (!req.path.startsWith('/api/') || req.path === '/api/health') return next()
+    const rawPath = req.originalUrl?.split('?')[0] || req.path
+    if (!rawPath.startsWith('/api/') || rawPath === '/api/health' || rawPath === '/api/admin/errors') return next()
     const started = process.hrtime.bigint()
-    res.on('finish', () => logger.info('request', { id: req.id, method: req.method, path: req.path, status: res.statusCode, ms: Math.round(Number(process.hrtime.bigint() - started) / 1e6) }))
+    res.on('finish', () => {
+      const ms = Math.round(Number(process.hrtime.bigint() - started) / 1e6)
+      recordApiSample({ status: res.statusCode, durationMs: ms })
+      logger.info('request', { id: req.id, method: req.method, path: rawPath, status: res.statusCode, ms })
+    })
     return next()
   })
   app.use('/api', (req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next() })
 
-  // Chat and public routes only ever receive small JSON; ingestion/admin may carry larger payloads.
+  // Chat and feedback routes only ever receive small JSON; backup endpoints accept up to 5mb JSON for admin bundles.
   app.use('/api/chat', express.json({ limit: '32kb' }))
+  app.use('/api/feedback', express.json({ limit: '16kb' }))
+  app.use('/api/admin/backup', express.json({ limit: '5mb' }))
   app.use('/api', express.json({ limit: '512kb' }))
 
   app.use('/api/health', healthRouter)
   app.use('/api/chat', chatRouter)
+  app.use('/api/feedback', feedbackRouter)
   app.use('/api/knowledge', knowledgeRouter)
   app.use('/api/admin', adminRouter)
   app.use('/api', publicRouter)
@@ -66,8 +76,9 @@ export function createApp({ distDir = path.resolve(here, '../dist') } = {}) {
       code = status === 413 ? 'PAYLOAD_TOO_LARGE' : 'INVALID_JSON'
     }
     if (status >= 500) {
-      logger.error('request_failed', { id: req.id, path: req.path, code, message: err.message })
-      recordError({ id: req.id, method: req.method, path: req.path, status, code, message: err.message })
+      const fullPath = req.originalUrl?.split('?')[0] || req.path
+      logger.error('request_failed', { id: req.id, path: fullPath, code, message: err.message })
+      recordError({ id: req.id, method: req.method, path: fullPath, status, code, message: err.message })
     }
     res.status(status).json({ error: message, code, request_id: req.id })
   })

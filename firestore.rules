@@ -1,9 +1,314 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    // All knowledge data and the admin audit log are accessed only through the trusted
-    // server using the Firebase Admin SDK. Browser clients must not read or mutate them.
-    match /alipur_knowledge_chunks/{document=**} { allow read, write: if false; }
-    match /alipur_audit_log/{document=**} { allow read, write: if false; }
+    // Global safety net: deny all reads and writes unless explicitly matched below.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 's.asyedabdullah786@gmail.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    match /alipur_sources/{sourceId} {
+      function isValidSource(data) {
+        return data.keys().hasAll([
+            'source_id', 'title', 'base_url', 'domain', 'category',
+            'source_type', 'trust_tier', 'verification_status', 'enabled',
+            'created_at', 'updated_at'
+          ])
+          && data.keys().hasOnly([
+            'source_id', 'title', 'base_url', 'domain', 'category', 'subcategory',
+            'source_type', 'authority', 'trust_tier', 'verification_status',
+            'crawl_policy', 'enabled', 'rights_basis', 'rights_restriction',
+            'verification_checklist', 'verified_by', 'verified_at', 'reverify_after',
+            'last_error_at', 'last_error_code', 'last_error_message',
+            'last_crawled_at', 'archived_at', 'created_at', 'updated_at'
+          ])
+          && data.source_id == sourceId
+          && data.title is string && data.title.size() >= 1 && data.title.size() <= 300
+          && data.base_url is string && data.base_url.size() <= 1200 && data.base_url.matches('^https://.+')
+          && data.domain is string && data.domain.size() >= 1 && data.domain.size() <= 255
+          && data.category in ['alipur', 'islamic_reference', 'marja', 'iranian_institution', 'academic_research', 'general']
+          && data.source_type in ['website', 'sitemap', 'rss', 'pdf', 'youtube_channel', 'youtube_video']
+          && (data.category != 'marja' || (data.authority in ['sistani', 'shirazi', 'khamenei', 'makarem', 'wahid']))
+          && data.trust_tier in ['candidate', 'reviewed', 'official', 'archived']
+          && data.verification_status in ['unverified', 'verified', 'rejected', 'archived']
+          && data.enabled is bool
+          && (!('rights_restriction' in data) || data.rights_restriction == null || data.rights_restriction in ['none', 'conditional', 'restricted'])
+          && (!('verification_checklist' in data) || data.verification_checklist == null || data.verification_checklist is map)
+          && (!('verified_by' in data) || data.verified_by == null || (data.verified_by is string && data.verified_by.size() <= 128))
+          && (!('verified_at' in data) || data.verified_at == null || (data.verified_at is string && data.verified_at.size() <= 64))
+          && (!('reverify_after' in data) || data.reverify_after == null || (data.reverify_after is string && data.reverify_after.size() <= 64))
+          && data.created_at is string && data.created_at.size() <= 64
+          && data.updated_at is string && data.updated_at.size() <= 64;
+      }
+
+      allow get: if isValidId(sourceId) && (isAdmin() || (resource.data.enabled == true && resource.data.verification_status == 'verified'));
+      allow list: if isAdmin() || (resource.data.enabled == true && resource.data.verification_status == 'verified');
+      allow create: if isAdmin() && isValidId(sourceId) && isValidSource(request.resource.data);
+      allow update: if isAdmin() && isValidId(sourceId) && isValidSource(request.resource.data)
+        && request.resource.data.source_id == resource.data.source_id;
+      allow delete: if isAdmin() && isValidId(sourceId);
+    }
+
+    match /alipur_documents/{docId} {
+      function isValidDocument(data) {
+        return data.keys().hasAll([
+            'document_id', 'source_id', 'original_url', 'title',
+            'content_hash', 'extraction_status', 'review_status',
+            'created_at', 'updated_at'
+          ])
+          && data.keys().hasOnly([
+            'document_id', 'source_id', 'original_url', 'canonical_url', 'title',
+            'author', 'organization', 'language', 'original_language', 'publication_date',
+            'category', 'authority', 'rights_basis',
+            'content_hash', 'extraction_status', 'review_status', 'document_metadata',
+            'quality_status', 'quality_issues', 'quality_reviewed_by', 'quality_reviewed_at',
+            'translations', 'archived_at', 'created_at', 'updated_at'
+          ])
+          && data.document_id == docId
+          && data.source_id is string && data.source_id.size() >= 1 && data.source_id.size() <= 128
+          && data.original_url is string && data.original_url.size() <= 1200
+          && data.title is string && data.title.size() >= 1 && data.title.size() <= 500
+          && data.content_hash is string && data.content_hash.size() >= 1 && data.content_hash.size() <= 128
+          && data.extraction_status in ['extracted', 'failed', 'skipped', 'archived']
+          && data.review_status in ['pending', 'approved', 'rejected', 'archived']
+          && (!('quality_status' in data) || data.quality_status == null || data.quality_status in ['Good', 'Needs Review', 'Warning', 'Failed'])
+          && (!('quality_issues' in data) || data.quality_issues == null || data.quality_issues is list)
+          && (!('quality_reviewed_by' in data) || data.quality_reviewed_by == null || (data.quality_reviewed_by is string && data.quality_reviewed_by.size() <= 128))
+          && (!('quality_reviewed_at' in data) || data.quality_reviewed_at == null || (data.quality_reviewed_at is string && data.quality_reviewed_at.size() <= 64))
+          && data.created_at is string && data.created_at.size() <= 64
+          && data.updated_at is string && data.updated_at.size() <= 64;
+      }
+
+      allow get: if isValidId(docId) && (isAdmin() || resource.data.review_status == 'approved');
+      allow list: if isAdmin() || resource.data.review_status == 'approved';
+      allow create: if isAdmin() && isValidId(docId) && isValidDocument(request.resource.data);
+      allow update: if isAdmin() && isValidId(docId) && isValidDocument(request.resource.data)
+        && request.resource.data.document_id == resource.data.document_id;
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    match /alipur_ingestion_jobs/{jobId} {
+      function isValidJob(data) {
+        return data.keys().hasAll([
+            'job_id', 'source_id', 'trigger', 'status',
+            'urls_discovered', 'urls_fetched', 'documents_created',
+            'chunks_created', 'chunks_skipped', 'actor_uid', 'started_at'
+          ])
+          && data.keys().hasOnly([
+            'job_id', 'source_id', 'trigger', 'run_mode', 'max_pages_limit', 'status',
+            'urls_discovered', 'urls_queued', 'urls_fetched', 'pages_extracted',
+            'documents_created', 'documents_skipped', 'duplicate_documents', 'failed_urls',
+            'chunks_created', 'chunks_skipped', 'errors',
+            'actor_uid', 'started_at', 'finished_at'
+          ])
+          && data.job_id == jobId
+          && data.source_id is string && data.source_id.size() >= 1 && data.source_id.size() <= 128
+          && data.actor_uid == request.auth.uid
+          && data.status in ['running', 'completed', 'partial', 'failed']
+          && data.urls_discovered is int && data.urls_discovered >= 0
+          && data.urls_fetched is int && data.urls_fetched >= 0
+          && data.documents_created is int && data.documents_created >= 0
+          && data.chunks_created is int && data.chunks_created >= 0
+          && data.chunks_skipped is int && data.chunks_skipped >= 0
+          && (!('run_mode' in data) || data.run_mode in ['test_ingest', 'full_ingest'])
+          && (!('max_pages_limit' in data) || (data.max_pages_limit is int && data.max_pages_limit >= 1 && data.max_pages_limit <= 20))
+          && (!('urls_queued' in data) || (data.urls_queued is int && data.urls_queued >= 0))
+          && (!('pages_extracted' in data) || (data.pages_extracted is int && data.pages_extracted >= 0))
+          && (!('documents_skipped' in data) || (data.documents_skipped is int && data.documents_skipped >= 0))
+          && (!('duplicate_documents' in data) || (data.duplicate_documents is int && data.duplicate_documents >= 0))
+          && (!('failed_urls' in data) || (data.failed_urls is int && data.failed_urls >= 0))
+          && data.started_at is string && data.started_at.size() <= 64;
+      }
+
+      allow get: if isAdmin() && isValidId(jobId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(jobId) && isValidJob(request.resource.data);
+      allow update: if isAdmin() && isValidId(jobId) && isValidJob(request.resource.data)
+        && request.resource.data.job_id == resource.data.job_id;
+      allow delete: if false;
+    }
+
+    match /alipur_knowledge_chunks/{chunkId} {
+      function isValidChunk(data) {
+        return data.keys().hasAll([
+            'title', 'content', 'source_hash', 'chunk_index', 'chunk_count',
+            'review_status', 'rights_status', 'ingested_at'
+          ])
+          && data.keys().hasOnly([
+            'document_id', 'source_id', 'source_type', 'section_heading', 'page_number',
+            'title', 'content', 'source_url', 'source_name', 'author', 'published_at',
+            'language', 'original_language', 'translations',
+            'category', 'authority', 'source_hash', 'chunk_index', 'chunk_count',
+            'upstream_verification', 'review_status', 'rights_status', 'rights_basis',
+            'quality_status', 'quality_issues', 'quality_reviewed_by', 'quality_reviewed_at',
+            'review_note', 'reviewed_by', 'reviewed_at', 'rights_reviewed_by', 'rights_reviewed_at',
+            'archived_at', 'ingested_at', 'updated_at', 'embedding', 'embedding_model', 'embedding_dims'
+          ])
+          && data.title is string && data.title.size() >= 1 && data.title.size() <= 500
+          && data.content is string && data.content.size() >= 1 && data.content.size() <= 12000
+          && data.source_hash is string && data.source_hash.size() >= 1 && data.source_hash.size() <= 128
+          && data.chunk_index is int && data.chunk_index >= 0
+          && data.chunk_count is int && data.chunk_count >= 1
+          && data.review_status in ['pending', 'approved', 'rejected', 'archived']
+          && data.rights_status is string && data.rights_status.size() <= 80
+          && data.ingested_at is string && data.ingested_at.size() <= 64
+          && (!('source_url' in data) || data.source_url == null || (data.source_url is string && data.source_url.size() <= 1200))
+          && (!('review_note' in data) || data.review_note == null || (data.review_note is string && data.review_note.size() <= 1000))
+          && (!('category' in data) || data.category != 'marja' || (data.authority in ['sistani', 'shirazi', 'khamenei', 'makarem', 'wahid']))
+          && (!('quality_status' in data) || data.quality_status == null || data.quality_status in ['Good', 'Needs Review', 'Warning', 'Failed'])
+          && (!('quality_issues' in data) || data.quality_issues == null || data.quality_issues is list)
+          && (!('translations' in data) || data.translations == null || data.translations is map)
+          && (!('embedding' in data) || data.embedding == null || (
+            data.embedding is list && data.embedding.size() <= 1536 &&
+            (data.embedding.size() == 0 || data.embedding[0] is number)
+          ))
+          && (data.review_status != 'approved' || (
+            'source_url' in data && data.source_url is string && data.source_url.size() > 0 &&
+            'rights_basis' in data && data.rights_basis in ['public_domain', 'license_allows_rag', 'written_permission', 'user_owned_content']
+          ));
+      }
+
+      allow get: if isValidId(chunkId) && (resource.data.review_status == 'approved' || isAdmin());
+      allow list: if resource.data.review_status == 'approved' || isAdmin();
+      allow create: if isAdmin() && isValidId(chunkId) && isValidChunk(request.resource.data) && request.resource.data.review_status == 'pending';
+      allow update: if isAdmin() && isValidId(chunkId) && isValidChunk(request.resource.data)
+        && request.resource.data.source_hash == resource.data.source_hash
+        && request.resource.data.chunk_index == resource.data.chunk_index
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'review_status', 'review_note', 'reviewed_by', 'reviewed_at', 'updated_at',
+          'rights_status', 'rights_basis', 'rights_reviewed_by', 'rights_reviewed_at',
+          'archived_at', 'title', 'category', 'authority', 'language', 'source_name',
+          'quality_status', 'quality_issues', 'quality_reviewed_by', 'quality_reviewed_at',
+          'original_language', 'translations',
+          'embedding', 'embedding_model', 'embedding_dims'
+        ]);
+      allow delete: if isAdmin() && isValidId(chunkId);
+    }
+
+    match /alipur_audit_log/{eventId} {
+      function isValidAudit(data) {
+        return data.keys().hasAll(['actor', 'action', 'at'])
+          && data.keys().hasOnly(['actor', 'action', 'target', 'detail', 'at', 'ts'])
+          && data.actor == request.auth.uid
+          && data.action is string && data.action.size() >= 1 && data.action.size() <= 100
+          && (!('target' in data) || data.target == null || (data.target is string && data.target.size() <= 300))
+          && data.at is string && data.at.size() >= 1 && data.at.size() <= 64;
+      }
+
+      allow get: if isAdmin() && isValidId(eventId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(eventId) && isValidAudit(request.resource.data);
+      allow update, delete: if false;
+    }
+
+    match /alipur_retrieval_telemetry/{eventId} {
+      function isValidTelemetry(data) {
+        return data.keys().hasAll(['id', 'type', 'created_at', 'expires_at'])
+          && data.keys().hasOnly([
+            'id', 'type', 'language', 'category', 'authority', 'retrieval_method', 'confidence',
+            'source_count', 'stored_answer', 'live_search_used', 'live_search_attempted',
+            'low_confidence', 'insufficient_evidence', 'retrieval_failed', 'citation_valid',
+            'doc_refs', 'source_refs', 'queue_item', 'created_at', 'expires_at'
+          ])
+          && data.id == eventId
+          && data.type is string && data.type.size() >= 1 && data.type.size() <= 64
+          && (!('language' in data) || data.language == null || (data.language is string && data.language.size() <= 40))
+          && (!('category' in data) || data.category == null || (data.category is string && data.category.size() <= 80))
+          && (!('authority' in data) || data.authority == null || (data.authority is string && data.authority.size() <= 80))
+          && (!('retrieval_method' in data) || data.retrieval_method == null || (data.retrieval_method is string && data.retrieval_method.size() <= 80))
+          && (!('confidence' in data) || data.confidence == null || (data.confidence is string && data.confidence.size() <= 40))
+          && (!('source_count' in data) || (data.source_count is int && data.source_count >= 0 && data.source_count <= 50))
+          && (!('stored_answer' in data) || data.stored_answer is bool)
+          && (!('live_search_used' in data) || data.live_search_used is bool)
+          && (!('live_search_attempted' in data) || data.live_search_attempted is bool)
+          && (!('low_confidence' in data) || data.low_confidence is bool)
+          && (!('insufficient_evidence' in data) || data.insufficient_evidence is bool)
+          && (!('retrieval_failed' in data) || data.retrieval_failed is bool)
+          && (!('citation_valid' in data) || data.citation_valid is bool)
+          && (!('doc_refs' in data) || (data.doc_refs is list && data.doc_refs.size() <= 5))
+          && (!('source_refs' in data) || (data.source_refs is list && data.source_refs.size() <= 5))
+          && (!('queue_item' in data) || data.queue_item == null || data.queue_item is map)
+          && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64
+          && data.expires_at is string && data.expires_at.size() >= 1 && data.expires_at.size() <= 64;
+      }
+
+      allow get: if isAdmin() && isValidId(eventId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(eventId) && isValidTelemetry(request.resource.data);
+      allow update: if isAdmin() && isValidId(eventId) && isValidTelemetry(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.created_at == resource.data.created_at
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['queue_item', 'expires_at', 'type']);
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    match /alipur_community_feedback/{feedbackId} {
+      function isValidFeedback(data) {
+        return data.keys().hasAll(['id', 'rating', 'status', 'created_at', 'expires_at'])
+          && data.keys().hasOnly([
+            'id', 'rating', 'reason', 'comment', 'question_summary', 'answer_excerpt',
+            'language', 'detected_language', 'category', 'authority', 'confidence', 'evidence_level',
+            'source_refs', 'status', 'reviewed_by', 'reviewed_at', 'review_note',
+            'created_at', 'expires_at'
+          ])
+          && data.id == feedbackId
+          && data.rating in ['helpful', 'not_helpful']
+          && (!('reason' in data) || data.reason == null || data.reason in [
+            'helpful', 'not_helpful', 'incorrect_information', 'missing_information', 'wrong_language', 'citation_problem'
+          ])
+          && (!('comment' in data) || data.comment == null || (data.comment is string && data.comment.size() <= 400))
+          && (!('question_summary' in data) || data.question_summary == null || (data.question_summary is string && data.question_summary.size() <= 240))
+          && (!('answer_excerpt' in data) || data.answer_excerpt == null || (data.answer_excerpt is string && data.answer_excerpt.size() <= 240))
+          && (!('language' in data) || data.language == null || (data.language is string && data.language.size() <= 40))
+          && (!('detected_language' in data) || data.detected_language == null || (data.detected_language is string && data.detected_language.size() <= 40))
+          && (!('category' in data) || data.category == null || (data.category is string && data.category.size() <= 80))
+          && (!('authority' in data) || data.authority == null || (data.authority is string && data.authority.size() <= 80))
+          && (!('confidence' in data) || data.confidence == null || (data.confidence is string && data.confidence.size() <= 40))
+          && (!('evidence_level' in data) || data.evidence_level == null || (data.evidence_level is string && data.evidence_level.size() <= 40))
+          && (!('source_refs' in data) || (data.source_refs is list && data.source_refs.size() <= 5))
+          && data.status in ['open', 'reviewed', 'resolved']
+          && (!('reviewed_by' in data) || data.reviewed_by == null || (data.reviewed_by is string && data.reviewed_by.size() <= 128))
+          && (!('reviewed_at' in data) || data.reviewed_at == null || (data.reviewed_at is string && data.reviewed_at.size() <= 64))
+          && (!('review_note' in data) || data.review_note == null || (data.review_note is string && data.review_note.size() <= 400))
+          && data.created_at is string && data.created_at.size() >= 1 && data.created_at.size() <= 64
+          && data.expires_at is string && data.expires_at.size() >= 1 && data.expires_at.size() <= 64;
+      }
+
+      allow get: if isAdmin() && isValidId(feedbackId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(feedbackId) && isValidFeedback(request.resource.data);
+      allow update: if isAdmin() && isValidId(feedbackId) && isValidFeedback(request.resource.data)
+        && request.resource.data.id == resource.data.id
+        && request.resource.data.created_at == resource.data.created_at
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'reviewed_by', 'reviewed_at', 'review_note', 'expires_at'
+        ]);
+      allow delete: if isAdmin() && isValidId(feedbackId);
+    }
+
+    match /admins/{uid} {
+      allow get: if isSignedIn() && isValidId(uid) && (request.auth.uid == uid || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(uid)
+        && request.resource.data.keys().hasAll(['uid', 'added_at'])
+        && request.resource.data.keys().hasOnly(['uid', 'email', 'added_at', 'added_by'])
+        && request.resource.data.uid == uid
+        && request.resource.data.added_at is string && request.resource.data.added_at.size() <= 64;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
   }
 }

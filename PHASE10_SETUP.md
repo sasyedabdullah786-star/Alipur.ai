@@ -7,10 +7,9 @@ Phase 10 adds the private Knowledge Library dashboard at `/admin`.
 ```env
 FIREBASE_PROJECT_ID=your_firebase_project_id
 ALIPUR_ADMIN_UIDS=your_firebase_auth_uid
-NOTTE_API_KEY=your_notte_workspace_key
 ```
 
-Keep `NOTTE_API_KEY` and Firebase Admin credentials on the server. Do not add them to Vite variables or browser code. The web app also needs its existing Firebase client configuration (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID`).
+Keep Firebase Admin credentials on the server. Do not add them to Vite variables or browser code. The web app also needs its existing Firebase client configuration (`VITE_FIREBASE_API_KEY`, `VITE_FIREBASE_AUTH_DOMAIN`, `VITE_FIREBASE_PROJECT_ID`, and `VITE_FIREBASE_APP_ID`). Ingestion uses the independent SSRF-safe backend engine without Notte keys.
 
 ## Give an account administrator access
 

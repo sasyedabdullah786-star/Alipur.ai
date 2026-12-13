@@ -1,6 +1,7 @@
 import { getAdminAuth } from '../services/firebaseAdmin.js'
 
 export const adminUids = () => (process.env.ALIPUR_ADMIN_UIDS || '').split(',').map((item) => item.trim()).filter(Boolean)
+export const adminEmails = () => (process.env.ALIPUR_ADMIN_EMAILS ?? 's.asyedabdullah786@gmail.com').split(',').map((item) => item.trim().toLowerCase()).filter(Boolean)
 
 /** Verifies the Firebase ID token in `Authorization: Bearer …` and sets req.user. */
 export async function requireAuth(req, res, next) {
@@ -21,10 +22,13 @@ export async function requireAuth(req, res, next) {
   }
 }
 
-/** Only UIDs explicitly listed in ALIPUR_ADMIN_UIDS pass. Always mount after requireAuth. */
+/** Only allow-listed UIDs or verified admin emails pass. Always mount after requireAuth. */
 export function requireAdmin(req, res, next) {
-  const allowed = adminUids()
-  if (!allowed.length) return res.status(503).json({ error: 'Knowledge administration is not enabled. Configure ALIPUR_ADMIN_UIDS on the server.', code: 'ADMIN_NOT_CONFIGURED' })
-  if (!req.user?.uid || !allowed.includes(req.user.uid)) return res.status(403).json({ error: 'You do not have permission to manage the knowledge library.', code: 'ADMIN_REQUIRED' })
+  const uids = adminUids()
+  const emails = adminEmails()
+  if (!uids.length && !emails.length) return res.status(503).json({ error: 'Knowledge administration is not enabled. Configure ALIPUR_ADMIN_UIDS on the server.', code: 'ADMIN_NOT_CONFIGURED' })
+  const uidOk = Boolean(req.user?.uid && uids.includes(req.user.uid))
+  const emailOk = Boolean(req.user?.email && req.user?.email_verified === true && emails.includes(String(req.user.email).toLowerCase()))
+  if (!uidOk && !emailOk) return res.status(403).json({ error: 'You do not have permission to manage the knowledge library.', code: 'ADMIN_REQUIRED' })
   return next()
 }

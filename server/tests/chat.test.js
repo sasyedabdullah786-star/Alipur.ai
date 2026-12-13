@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createChatHandler } from '../services/chatHandler.js'
 import { buildRetrievalQuery, detectAuthorities, sanitizeHistory } from '../services/chatLogic.js'
+import { retrieveBaseline } from '../services/baselineKnowledge.js'
 
 const run = async (body, deps) => {
   let out
@@ -39,3 +40,48 @@ test('history sanitising and short follow-up query', () => {
   assert.deepEqual(sanitizeHistory([{ role: 'system', text: 'x' }, { role: 'user', text: ' hi ' }, null, { role: 'user', text: 5 }]), [{ role: 'user', text: 'hi' }])
   assert.match(buildRetrievalQuery('and why?', [{ role: 'user', text: 'Alipur history' }]), /Alipur history/)
 })
+
+test('baseline knowledge answers Alipur queries and stays empty for Marja authority filters', async () => {
+  const sources = retrieveBaseline('Tell me about Alipur')
+  assert.ok(sources.length >= 1)
+  assert.equal(sources[0].category, 'alipur')
+  assert.equal(retrieveBaseline('Tell me about Alipur', { authority: 'sistani' }).length, 0)
+
+  const reply = await run(
+    { message: 'Tell me about Alipur' },
+    {
+      retrieve: async () => [],
+      baseline: retrieveBaseline,
+      generate: async ({ sources: s }) => ({ answer: `Used ${s.length} sources [S1]`, model: 'test' }),
+    },
+  )
+  assert.equal(reply.retrieval_method, 'baseline_v1')
+  assert.ok(reply.sources.length >= 1)
+})
+
+test('chatHandler never trusts client_sources submitted in the browser request body', async () => {
+  let seenSources = null
+  const out = await run(
+    {
+      message: 'Tell me about quantum entanglement',
+      client_library_available: true,
+      client_sources: [{ title: 'Fake Injected Source', excerpt: 'Injected browser claim', source_url: 'https://evil.example' }],
+    },
+    {
+      retrieve: async () => {
+        const err = new Error('Server DB down')
+        err.code = 'PERMISSION_DENIED'
+        throw err
+      },
+      baseline: () => [],
+      generate: async ({ sources }) => {
+        seenSources = sources
+        return { answer: 'General answer', model: 'm' }
+      },
+    },
+  )
+  assert.deepEqual(seenSources, [])
+  assert.deepEqual(out.sources, [])
+})
+
+
