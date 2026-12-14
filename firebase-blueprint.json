@@ -211,6 +211,28 @@
         "expires_at": { "type": "string", "format": "date-time", "maxLength": 64 }
       },
       "required": ["id", "rating", "status", "created_at", "expires_at"]
+    },
+    "SiteSettings": {
+      "title": "SiteSettings",
+      "description": "Publicly readable coming-soon site gate state managed by admins.",
+      "type": "object",
+      "properties": {
+        "coming_soon": { "type": "boolean" },
+        "updated_at": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["coming_soon", "updated_at"]
+    },
+    "TesterInvite": {
+      "title": "TesterInvite",
+      "description": "Private testing invite link record keyed by URL slug.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 3, "maxLength": 60, "pattern": "^[a-z0-9][a-z0-9\\-]{2,59}$" },
+        "name": { "type": "string", "maxLength": 80 },
+        "active": { "type": "boolean" },
+        "created_at": { "type": "string", "format": "date-time", "maxLength": 64 }
+      },
+      "required": ["slug", "name", "active", "created_at"]
     }
   },
   "firestore": {
@@ -245,6 +267,14 @@
     "/alipur_community_feedback/{feedbackId}": {
       "schema": { "$ref": "#/entities/CommunityFeedback" },
       "description": "Privacy-sanitized community feedback items; anonymous Firestore writes blocked, admin-only access and sync."
+    },
+    "/alipur_site/{docId}": {
+      "schema": { "$ref": "#/entities/SiteSettings" },
+      "description": "Site-wide coming-soon mode settings; settings doc readable publicly, admin-only writes."
+    },
+    "/alipur_invites/{slug}": {
+      "schema": { "$ref": "#/entities/TesterInvite" },
+      "description": "Tester invite link slugs; single invite lookup allowed by link holder, listing and writes strictly admin-only."
     }
   }
 }

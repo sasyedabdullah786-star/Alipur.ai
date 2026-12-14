@@ -1,4 +1,4 @@
-import { firebaseDb } from '../lib/firebase'
+import { firebaseAuth, firebaseDb } from '../lib/firebase'
 import { fetchClientPublicSources } from '../lib/clientKnowledge'
 import type { Language } from '../lib/prefs'
 
@@ -63,9 +63,12 @@ export class ApiError extends Error {
 export async function sendMessage(payload: { message: string; language: Language; history: ChatTurn[] }, signal?: AbortSignal): Promise<ChatReply> {
   let response: Response
   try {
+    const token = firebaseAuth?.currentUser ? await firebaseAuth.currentUser.getIdToken().catch(() => null) : null
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+    if (token) headers.Authorization = `Bearer ${token}`
     response = await fetch('/api/chat', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify(payload),
       signal,
     })

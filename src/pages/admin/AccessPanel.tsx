@@ -8,7 +8,7 @@ import { getComingSoon, isAdminUser, listInvites, removeInvite, RESERVED, saveIn
 
 const origin = () => (/\.run\.app$/i.test(window.location.hostname) ? 'https://alipur.ai.studio' : window.location.origin)
 
-export default function AccessPanel() {
+export function AccessControls() {
   const { user, loading } = useAuth()
   const [admin, setAdmin] = useState<boolean | null>(null)
   const [soon, setSoon] = useState(false)
@@ -22,7 +22,7 @@ export default function AccessPanel() {
   const run = async (work: () => Promise<unknown>, ok: string) => {
     setBusy(true); setNote('')
     try { await work(); await refresh(); setNote(ok) }
-    catch { setNote('Could not save or load. Check that the new Firestore rules are published.') }
+    catch { setNote('Could not save or load. Check that you are signed in as an admin.') }
     finally { setBusy(false) }
   }
 
@@ -41,25 +41,40 @@ export default function AccessPanel() {
   }
   const copy = (url: string) => navigator.clipboard.writeText(url).then(() => setNote('Link copied.'), () => setNote(url))
 
+  if (admin === false) return <p>Administrators only. <Link to="/auth" className="text-link">Sign in</Link></p>
+  if (admin === null) return <div className="skeleton" style={{ height: 96 }} aria-busy="true" />
+
   return (
-    <PageLayout title="Site access — Alipur AI">
-      <PageHero eyebrow="Admin" title="Site access" />
-      <section className="section"><div className="container container-narrow settings">
-        {admin === false && <p>Administrators only. <Link to="/auth" className="text-link">Sign in</Link></p>}
-        {admin && <>
-          <div className="field"><span className="field-label">Coming soon page</span>
-            <small>{soon ? 'On. Only invited testers and admins can enter.' : 'Off. The site is public.'}</small>
-            <button type="button" role="switch" aria-checked={soon} disabled={busy} className={`btn ${soon ? 'btn-gold' : ''}`} style={{ justifySelf: 'start' }} onClick={() => void run(() => setComingSoon(!soon), 'Saved. Visitors see it within a minute.')}>{soon ? 'Turn off' : 'Turn on'}</button>
-          </div>
-          <form className="field" onSubmit={create}>
-            <label htmlFor="inv-name">Tester name</label>
-            <input id="inv-name" className="select" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-            <label htmlFor="inv-slug">Link ending</label>
-            <input id="inv-slug" className="select" value={slug} maxLength={60} required placeholder="example-alipur" autoCapitalize="none" onChange={(e) => setSlug(e.target.value.replace(/\s+/g, '-'))} />
-            <small>{origin()}/{slug.toLowerCase() || 'example-alipur'}</small>
-            <button type="submit" className="btn btn-primary" disabled={busy} style={{ justifySelf: 'start' }}>Create invite link</button>
-          </form>
-          <p role="status">{note}</p>
+    <div className="stack">
+      <div className="card admin-card stack">
+        <div className="field">
+          <span className="field-label">Coming soon page</span>
+          <small>{soon ? 'On. Only invited testers and admins can enter.' : 'Off. The site is public.'}</small>
+          <button type="button" role="switch" aria-checked={soon} disabled={busy} className={`btn ${soon ? 'btn-gold' : ''}`} style={{ justifySelf: 'start' }} onClick={() => void run(() => setComingSoon(!soon), 'Saved. Visitors see the update within a minute.')}>
+            {soon ? 'Turn off Coming Soon' : 'Turn on Coming Soon'}
+          </button>
+        </div>
+      </div>
+
+      <form className="card admin-card stack" onSubmit={create}>
+        <h3>Create tester invite link</h3>
+        <div className="field">
+          <label htmlFor="inv-name">Tester name (optional, shown in WhatsApp preview)</label>
+          <input id="inv-name" className="input" value={name} maxLength={80} placeholder="e.g. Ali" onChange={(e) => setName(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="inv-slug">Link ending</label>
+          <input id="inv-slug" className="input" value={slug} maxLength={60} required placeholder="example-alipur" autoCapitalize="none" onChange={(e) => setSlug(e.target.value.replace(/\s+/g, '-').toLowerCase())} />
+          <small>{origin()}/{slug.toLowerCase() || 'example-alipur'}</small>
+        </div>
+        <button type="submit" className="btn btn-primary" disabled={busy} style={{ justifySelf: 'start' }}>Create invite link</button>
+      </form>
+
+      {note && <p role="status">{note}</p>}
+
+      {invites.length > 0 && (
+        <div className="card admin-card stack">
+          <h3>Invite links ({invites.length})</h3>
           {invites.map((i) => {
             const url = `${origin()}/${i.slug}`
             return (
@@ -75,7 +90,18 @@ export default function AccessPanel() {
               </div>
             )
           })}
-        </>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function AccessPanel() {
+  return (
+    <PageLayout title="Site access — Alipur AI">
+      <PageHero eyebrow="Admin" title="Site access" />
+      <section className="section"><div className="container container-narrow settings">
+        <AccessControls />
       </div></section>
     </PageLayout>
   )

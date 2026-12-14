@@ -2,7 +2,7 @@ import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from 'firebase/fi
 import type { User } from 'firebase/auth'
 import { useEffect, useState } from 'react'
 import { useAuth } from './AuthContext'
-import { firebaseDb } from './firebase'
+import { firebaseDb, handleFirestoreError, OperationType } from './firebase'
 import { store } from './prefs'
 
 export const SLUG_RE = /^[a-z0-9][a-z0-9-]{2,59}$/
@@ -16,6 +16,14 @@ function db() {
 }
 const timeout = <T,>(p: Promise<T>) => Promise.race([p, new Promise<never>((_, no) => window.setTimeout(() => no(new Error('timeout')), 6000))])
 
+let settings: Promise<boolean> | null = null
+const invites = new Map<string, Promise<boolean>>()
+
+export function invalidateSiteAccessCache() {
+  settings = null
+  invites.clear()
+}
+
 export async function getInvite(slug: string): Promise<Invite | null> {
   const snap = await timeout(getDoc(doc(db(), 'alipur_invites', slug)))
   return snap.exists() ? (snap.data() as Invite) : null
@@ -24,10 +32,51 @@ export async function getComingSoon() {
   const snap = await timeout(getDoc(doc(db(), 'alipur_site', 'settings')))
   return snap.data()?.coming_soon === true
 }
-export const setComingSoon = (on: boolean) => setDoc(doc(db(), 'alipur_site', 'settings'), { coming_soon: on, updated_at: new Date().toISOString() })
-export const listInvites = async () => (await getDocs(collection(db(), 'alipur_invites'))).docs.map((d) => d.data() as Invite).sort((a, b) => b.created_at.localeCompare(a.created_at))
-export const saveInvite = (invite: Invite) => setDoc(doc(db(), 'alipur_invites', invite.slug), invite)
-export const removeInvite = (slug: string) => deleteDoc(doc(db(), 'alipur_invites', slug))
+export async function setComingSoon(on: boolean) {
+  const path = 'alipur_site/settings'
+  try {
+    await setDoc(doc(db(), 'alipur_site', 'settings'), { coming_soon: on, updated_at: new Date().toISOString() })
+    invalidateSiteAccessCache()
+  } catch (error) {
+    invalidateSiteAccessCache()
+    handleFirestoreError(error, OperationType.WRITE, path)
+  }
+}
+export async function listInvites(): Promise<Invite[]> {
+  try {
+    const snap = await getDocs(collection(db(), 'alipur_invites'))
+    return snap.docs.map((d) => d.data() as Invite).sort((a, b) => b.created_at.localeCompare(a.created_at))
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'alipur_invites')
+  }
+}
+export async function saveInvite(invite: Invite) {
+  const cleanSlug = invite.slug.trim().toLowerCase()
+  const payload: Invite = {
+    slug: cleanSlug,
+    name: invite.name.trim().slice(0, 80),
+    active: Boolean(invite.active),
+    created_at: invite.created_at,
+  }
+  const path = `alipur_invites/${cleanSlug}`
+  try {
+    await setDoc(doc(db(), 'alipur_invites', cleanSlug), payload)
+    invalidateSiteAccessCache()
+  } catch (error) {
+    invalidateSiteAccessCache()
+    handleFirestoreError(error, OperationType.WRITE, path)
+  }
+}
+export async function removeInvite(slug: string) {
+  const path = `alipur_invites/${slug}`
+  try {
+    await deleteDoc(doc(db(), 'alipur_invites', slug))
+    invalidateSiteAccessCache()
+  } catch (error) {
+    invalidateSiteAccessCache()
+    handleFirestoreError(error, OperationType.DELETE, path)
+  }
+}
 
 /** The cookie lets the server check the same invite on /api/chat. */
 export function rememberInvite(slug: string) {
@@ -39,9 +88,6 @@ export async function isAdminUser(user: User) {
   if (user.email === 's.asyedabdullah786@gmail.com' && user.emailVerified) return true
   try { return (await getDoc(doc(db(), 'admins', user.uid))).exists() } catch { return false }
 }
-
-let settings: Promise<boolean> | null = null
-const invites = new Map<string, Promise<boolean>>()
 
 export function useSiteAccess(): 'loading' | 'open' | 'blocked' {
   const { user, loading } = useAuth()

@@ -33,10 +33,6 @@ export function Gate({ children }: { children: ReactNode }) {
   const t = useT()
   const slug = path.slice(1).toLowerCase()
 
-  if (SLUG_RE.test(slug) && !RESERVED.includes(slug)) return <InviteEntry slug={slug} fallback={children} />
-  if (/^\/(admin|auth|login|privacy)(\/|$)/.test(path)) return <>{children}</>
-  if (access === 'loading') return loader
-
   const picker = !chosen && (
     <div className="access-screen" role="dialog" aria-modal="true" aria-labelledby="pick-h">
       <div className="access-box">
@@ -51,18 +47,24 @@ export function Gate({ children }: { children: ReactNode }) {
     </div>
   )
 
-  if (access === 'blocked') {
-    return picker || (
-      <main className="access-screen">
-        <div className="access-box">
-          <Brand />
-          <h1>{t('Coming soon')}</h1>
-          <p>{t('Alipur AI is in private testing. If you have an invite link, open it to continue.')}</p>
-          <Link to="/auth" className="text-link">{t('Sign In')}</Link>
-        </div>
-      </main>
-    )
+  const blockedScreen = picker || (
+    <main className="access-screen">
+      <div className="access-box">
+        <Brand />
+        <h1>{t('Coming soon')}</h1>
+        <p>{t('Alipur AI is in private testing. If you have an invite link, open it to continue.')}</p>
+        <Link to="/auth" className="text-link">{t('Sign In')}</Link>
+      </div>
+    </main>
+  )
+
+  if (SLUG_RE.test(slug) && !RESERVED.includes(slug)) {
+    const inviteFallback = access === 'loading' ? loader : access === 'blocked' ? blockedScreen : children
+    return <InviteEntry slug={slug} fallback={inviteFallback} />
   }
+  if (/^\/(admin|auth|login|privacy)(\/|$)/.test(path)) return <>{children}</>
+  if (access === 'loading') return loader
+  if (access === 'blocked') return blockedScreen
 
   return (
     <>

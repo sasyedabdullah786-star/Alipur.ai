@@ -43,7 +43,7 @@ export default function SettingsPage() {
           ) : <button type="button" className="btn" style={{ justifySelf: 'start' }} disabled={!chats.length} onClick={() => setConfirm(true)}>{t('Clear history…')}</button>}
         </div>
         <div className="field"><span className="field-label">{t('Account')}</span>
-          {user ? <><small>{user.email}</small><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="btn" onClick={() => void logout()}>{t('Sign out')}</button>{admin && <Link to="/admin/access" className="btn">Site access (admin)</Link>}</div></> : <Link to="/auth" className="btn" style={{ justifySelf: 'start' }}>{t('Sign In')}</Link>}
+          {user ? <><small>{user.email}</small><div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}><button type="button" className="btn" onClick={() => void logout()}>{t('Sign out')}</button>{admin && <Link to="/admin" className="btn">Admin panel</Link>}{admin && <Link to="/admin/access" className="btn">Site access (admin)</Link>}</div></> : <Link to="/auth" className="btn" style={{ justifySelf: 'start' }}>{t('Sign In')}</Link>}
         </div>
       </div></section>
     </PageLayout>

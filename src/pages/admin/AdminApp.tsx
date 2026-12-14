@@ -29,11 +29,13 @@ import { InsightsPanel } from './InsightsPanel'
 import { QualityPanel } from './QualityPanel'
 import { AnalyticsPanel } from './AnalyticsPanel'
 import { ResourcesBackupPanel } from './ResourcesBackupPanel'
+import { AccessControls } from './AccessPanel'
 
 type Api = ReturnType<typeof createAdminApi>
-type Tab = 'overview' | 'coverage' | 'insights' | 'sources' | 'review' | 'quality' | 'import' | 'library' | 'diagnostics' | 'analytics' | 'indexing' | 'resources' | 'users' | 'activity'
+type Tab = 'overview' | 'access' | 'coverage' | 'insights' | 'sources' | 'review' | 'quality' | 'import' | 'library' | 'diagnostics' | 'analytics' | 'indexing' | 'resources' | 'users' | 'activity'
 const TABS: Array<[Tab, string, IconName]> = [
   ['overview', 'Overview', 'dashboard'],
+  ['access', 'Site access', 'lock'],
   ['coverage', 'Coverage', 'book'],
   ['insights', 'Community Insights', 'flag'],
   ['sources', 'Source Manager', 'globe'],
@@ -1793,6 +1795,7 @@ export default function AdminApp() {
         <main id="main" className="admin-main" tabIndex={-1}>
           <h1>{TABS.find((t) => t[0] === tab)![1]}</h1>
           {tab === 'overview' && <Overview key={version} api={api} />}
+          {tab === 'access' && <AccessControls key={version} />}
           {tab === 'coverage' && <CoverageTab key={version} api={api} onOpenInsights={() => setTab('insights')} />}
           {tab === 'insights' && (
             <InsightsTab
